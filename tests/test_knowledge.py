@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from conftest import make_platform
+from conftest import make_platform, sample_acme_db
 from fastapi.testclient import TestClient
 
 from kp.agent.analyst import Analyst
@@ -18,7 +18,7 @@ from kp.service.context import ContextService
 from kp.service.routes_knowledge import build_router
 
 ROOT = Path(__file__).resolve().parents[1]
-ACME = (ROOT / "datasets" / "acme" / "acme_oltp.db").resolve()
+ACME = sample_acme_db().resolve()  # generated: the local datasets/ copy is not in git
 WS = "w"
 
 

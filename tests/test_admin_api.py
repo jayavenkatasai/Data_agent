@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from conftest import sample_acme_db
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -19,7 +20,7 @@ from kp.service.jobs import INTERRUPTED, JobBusy, JobRunner
 from kp.service.routes_admin import build_router
 
 ROOT = Path(__file__).resolve().parents[1]
-ACME_DB = ROOT / "datasets" / "acme" / "acme_oltp.db"
+ACME_DB = sample_acme_db()  # generated: the local datasets/ copy is not in git
 ACME_URL = f"sqlite:///{ACME_DB.as_posix()}"
 WS = "acme-ws"
 
