@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask your data · Knowledge Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js"></script>
+<style>
+  /* Analytics chat: the conversation on the left (answer cards with story, chart, data and provenance; composer
+     at the bottom) and, while a question is answered, "What the agent looked at" on the right: the part of the
+     knowledge graph the agent touched, drawn live from the event stream, with a plain-words reasoning trail.
+     Same identity as the review and graph pages; the graph colours are graph.html's tokens. */
+  /* colour and type tokens come from /static/app.css (the design system shared by every page) */
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 var(--sans); display: flex; flex-direction: column; overflow: hidden; }
+  button, input, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--bar); outline-offset: 2px; }
+
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; padding: 8px 20px; background: var(--paper); border-bottom: 1px solid var(--line); }
+  .bar .who { margin: 0 auto 0 0; display: inline-flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); min-width: 0; }
+  .bar .btn { min-height: 32px; padding: 4px 12px; font-size: 13.5px; }
+  .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: color-mix(in srgb, var(--bar) 45%, var(--line)); color: var(--bar); }
+
+  /* split view: chat + composer on the left, the agent panel on the right; stacked above the composer on phones */
+  .work { flex: 1; min-height: 0; display: grid; --panel-w: 50%;
+          grid-template-columns: minmax(0, 1fr) 6px minmax(0, var(--panel-w)); grid-template-rows: minmax(0, 1fr) auto;
+          grid-template-areas: "chat split panel" "composer split panel"; }
+  .work.closed { grid-template-columns: minmax(0, 1fr); grid-template-areas: "chat" "composer"; }
+  .work.closed .splitter, .work.closed .panel { display: none; }
+  main { grid-area: chat; min-height: 0; min-width: 0; overflow: auto; }
+  .conv { max-width: 920px; margin: 0 auto; padding-block: 20px 24px; padding-inline: 16px; display: grid; gap: 18px; }
+  .splitter { grid-area: split; cursor: col-resize; background: var(--line); position: relative; touch-action: none; }
+  .splitter::after { content: ""; position: absolute; top: 50%; left: 1px; width: 4px; height: 36px; margin-top: -18px; border-radius: 2px; background: var(--muted); opacity: .5; }
+  .splitter:hover, .splitter.on { background: var(--bar); }
+  .panel { grid-area: panel; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--card); border-left: 1px solid var(--line); }
+  .phead { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+  .phead h2 { margin: 0; font-size: 14px; font-weight: 600; }
+  .pcounts { font-size: 12px; color: var(--muted); display: inline-flex; gap: 10px; white-space: nowrap; }
+  .pcounts b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .phead .right { margin-left: auto; display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .phead a { font-size: 12px; color: var(--bar); }
+  .phead .btn { padding: 3px 8px; font-size: 12px; }
+  .phead select { font-size: 12px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); }
+  .phead .field { font-size: 12px; }
+  .pgraph { position: relative; flex: 1 1 56%; min-height: 150px; }
+  #pnet { position: absolute; inset: 0; }
+  .pempty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); font-size: 13px; padding: 20px; pointer-events: none; }
+  .pempty p { margin: 0; max-width: 360px; text-wrap: pretty; }
+  .plegend { position: absolute; left: 10px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 3px 10px; max-width: calc(100% - 20px); font-size: 11px; color: var(--muted);
+             background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; pointer-events: none; }
+  .plegend span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .plegend svg { width: 18px; height: 12px; flex: none; }
+  .plegend .n-sel { fill: var(--card); stroke: var(--c-asset); stroke-width: 2.5; }
+  .plegend .n-hit { fill: var(--card); stroke: var(--c-asset); stroke-width: 1.5; opacity: .5; }
+  .plegend .n-used { fill: var(--c-field); }
+  .plegend .n-concept { fill: var(--c-concept); }
+  .plegend .n-metric { fill: var(--c-metric); }
+  .plegend .e-join { stroke: var(--c-asset); stroke-width: 3; }
+  .plegend .e-lin { stroke: var(--c-lineage); stroke-width: 2; stroke-dasharray: 5 3; }
+  .ptrail { flex: 0 1 44%; min-height: 120px; overflow: auto; border-top: 1px solid var(--line); margin: 0; padding: 6px 8px; list-style: none; }
+  .tl .tlb { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; padding: 4px 6px; border-radius: 6px;
+             cursor: pointer; font-size: 13px; color: var(--ink); line-height: 1.35; overflow-wrap: anywhere; }
+  .tl .tlb i { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); transform: translateY(-1px); }
+  .tl.understand i { background: var(--ink); } .tl.concept i { background: var(--c-concept); } .tl.metric i { background: var(--c-metric); }
+  .tl.select i, .tl.plan i { background: var(--c-asset); } .tl.used i { background: var(--c-field); } .tl.lineage i { background: var(--c-lineage); }
+  .tl.done i, .tl.story i { background: var(--good); } .tl.bad i { background: var(--bad); }
+  .tl.metric i { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-metric) 25%, transparent); }
+  .tl .tlb:hover, .tl.live .tlb { background: var(--focus); }
+  .tl .tlb[data-empty] { cursor: default; }
+  .tl .stp { font-family: var(--mono); font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; flex: none; }
+  .ptip { position: absolute; z-index: 6; max-width: 300px; padding: 7px 10px; font-size: 12px; line-height: 1.4; background: var(--card); color: var(--ink);
+          border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.14); }
+  .ptip .desc, div.vis-tooltip .desc { color: var(--muted); }
+  .ptip .mono, div.vis-tooltip .mono { font-family: var(--mono); }
+  div.vis-tooltip { position: absolute; visibility: hidden; padding: 6px 9px; max-width: 320px; white-space: normal; font: 12px/1.4 var(--sans);
+                    color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+                    box-shadow: 0 4px 14px rgba(0,0,0,.12); pointer-events: none; z-index: 5; }
+  div.vis-network:focus { outline: none; }
+
+  /* every grid or flex child that can hold a chart, a table or code must be allowed to shrink, or a canvas sized
+     at an earlier width holds the column open and the page scrolls sideways */
+  .conv > *, .card > *, .card > div > *, .substep > *, .substeps > * { min-width: 0; }
+  .chart canvas { max-width: 100% !important; }
+  .msg { display: grid; gap: 6px; min-width: 0; }
+  .msg.user { justify-items: end; }
+  .msg.user .bubble { background: var(--user); color: var(--ink); border-radius: 16px 16px 4px 16px; padding: 10px 15px; max-width: 80%; font-weight: 500; }
+  .when { font-size: 11px; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; display: grid; gap: 14px; min-width: 0; }
+  .card.clarify, .card.notice { border-left: 3px solid var(--bar); }
+  .card.error { border-left: 3px solid var(--bad); }
+  .story { font-size: 16.5px; line-height: 1.6; text-wrap: pretty; margin: 0; max-width: 72ch; }
+  .insights { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+  .insights li { margin-bottom: 2px; }
+  .approach { margin: 0; padding: 6px 12px; border-left: 3px solid var(--line); font-size: 13.5px; color: var(--muted); }
+  .caveats { margin: 0; padding-left: 18px; font-size: 13.5px; color: var(--muted); }
+  .caveats li::marker { color: var(--c-term); }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); align-items: center; }
+  .meta .mono { font-family: var(--mono); }
+  .chart-title { font-size: 14px; font-weight: 600; color: var(--ink); margin: 0 0 6px; }
+  .chart { position: relative; height: 260px; width: 100%; max-width: 100%; min-width: 0; overflow: hidden; }
+  .number { display: grid; gap: 2px; padding: 6px 0; }
+  .number b { font-family: var(--display); font-size: 44px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
+  .number span { color: var(--muted); font-size: 13px; }
+  details { border-top: 1px solid var(--line); padding-top: 10px; }
+  summary { cursor: pointer; font-size: 13px; color: var(--muted); user-select: none; }
+  summary:hover { color: var(--ink); }
+  .tablewrap { overflow-x: auto; margin-top: 8px; max-height: 360px; overflow-y: auto; }
+  table { border-collapse: collapse; font-size: 13px; width: 100%; }
+  th, td { text-align: left; padding: 5px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--card); color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  pre { margin: 8px 0 0; padding: 10px 12px; background: var(--paper); border-radius: 8px; overflow-x: auto; font: 12.5px/1.5 var(--mono); }
+  .steps { margin: 8px 0 0; padding-left: 18px; font-size: 14px; }
+  .steps li { margin-bottom: 4px; }
+  .cols { margin-top: 8px; }
+  .cols td:first-child { font-family: var(--mono); font-size: 12.5px; }
+  .tag { display: inline-block; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+  .substeps { display: grid; gap: 10px; }
+  .substep { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; background: var(--paper); min-width: 0; }
+  .substep .sq { display: flex; gap: 8px; align-items: baseline; font-size: 14px; font-weight: 500; margin: 0; }
+  .substep .sq .tag { font-family: var(--mono); flex: none; }
+  .substep .purpose { margin: 0; font-size: 12.5px; color: var(--muted); }
+  .substep .chart { height: 170px; }
+  .substep .number b { font-size: 28px; }
+  .substep .tablewrap { max-height: 220px; }
+  .substep table, .substep th, .substep td { background: transparent; }
+  .substep details { border-top: 0; padding-top: 0; }
+  .substep pre { background: var(--card); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .work:has(.conv .msg.user) #starters { display: none; }  /* answers carry their own follow-ups once a conversation starts */
+  .chip { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 5px 13px; cursor: pointer; font-size: 13px; color: var(--bar);
+          box-shadow: var(--e1); transition: background var(--t-fast), border-color var(--t-fast), transform var(--t-fast); }
+  .chip:hover { background: var(--focus); border-color: color-mix(in srgb, var(--bar) 40%, var(--line)); transform: translateY(-1px); }
+  .options { display: grid; gap: 8px; }
+  .options button { text-align: left; border: 1px solid var(--line); background: var(--paper); border-radius: 8px; padding: 10px 12px; cursor: pointer; }
+  .options button:hover { border-color: var(--bar); }
+  .feedback { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  .feedback button { border: 1px solid var(--line); background: transparent; border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+  .feedback button.sel.up { border-color: var(--good); color: var(--good); }
+  .feedback button.sel.down { border-color: var(--bad); color: var(--bad); }
+  .feedback input { flex: 1; min-width: 160px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+  .thinking { color: var(--muted); font-size: 14px; display: flex; gap: 8px; align-items: center; }
+  .thinking i { width: 8px; height: 8px; border-radius: 50%; background: var(--bar); animation: pulse 1s infinite ease-in-out; flex: none; }
+  @keyframes pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+
+  .composer { grid-area: composer; min-width: 0; padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--paper); }
+  .composer .inner { max-width: 920px; margin: 0 auto; display: grid; gap: 8px; }
+  .composer form { display: flex; gap: 8px; align-items: flex-end; background: var(--card); border: 1px solid var(--line-strong); border-radius: 16px; padding: 8px 8px 8px 16px;
+                   box-shadow: var(--e2); transition: border-color var(--t-fast), box-shadow var(--t-fast); }
+  .composer form:focus-within { border-color: var(--bar); box-shadow: 0 0 0 3px var(--ring), var(--e2); }
+  .composer textarea { flex: 1; min-width: 0; border: 0; background: transparent; resize: none; min-height: 24px; max-height: 120px; padding: 6px 0; outline: none; }
+  .composer button.send { border: 0; background: var(--btn); color: var(--on-btn); border-radius: 11px; padding: 9px 18px; cursor: pointer; font-weight: 600; }
+  .composer button.send:hover { background: var(--bar-2); }
+  .composer button.send:disabled { opacity: .5; cursor: default; }
+  .deep { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; white-space: nowrap; user-select: none;
+          padding: 6px 8px; border-radius: 8px; border: 1px solid transparent; align-self: center; }
+  .deep:hover { background: var(--focus); }
+  .deep input { accent-color: var(--bar); margin: 0; }
+  .deep.on { color: var(--bar); border-color: var(--line); }
+  .welcome { display: grid; gap: 10px; padding: 34px 4px 8px; }
+  .welcome h2 { margin: 0; font-size: clamp(26px, 3.4vw, 36px); font-weight: 650; letter-spacing: -.03em; line-height: 1.1; text-wrap: balance; max-width: 22ch; }
+  .welcome p { margin: 0; color: var(--muted); font-size: 16px; max-width: 58ch; }
+  .welcome .kinds { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .welcome .kinds span { display: inline-flex; gap: 6px; align-items: center; }
+  .empty { padding: 20px 0; color: var(--muted); }
+  @media (max-width: 899px) {
+    /* the chat keeps at least 160px; the panel takes up to 45vh of what is left; the starters become one scrollable row */
+    .work, .work.closed { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(160px, 1fr) minmax(0, 45vh) auto; grid-template-areas: "chat" "panel" "composer"; }
+    .work.closed { grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "chat" "composer"; }
+    .splitter { display: none; }
+    #starters { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+    #starters .chip { flex: none; }
+    .panel { border-left: 0; border-top: 1px solid var(--line); }
+    .pgraph { flex-basis: 52%; min-height: 120px; }
+    .ptrail { min-height: 90px; }
+    .plegend { display: none; }
+  }
+  @media (max-width: 760px) {
+    .msg.user .bubble { max-width: 95%; }
+    .chart { height: 220px; }
+    .number b { font-size: 32px; }
+  }
+  .deep .short { display: none; }
+  @media (max-width: 520px) {
+    .deep .long { display: none; }
+    .deep .short { display: inline; }
+    .bar { gap: 8px 10px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .thinking i { animation: none; opacity: 1; } }
+</style>
+</head>
+<body>
+<header class="bar">
+  <span class="who"><span class="badge" id="model">checking model…</span><b id="wsname" hidden></b></span>
+  <button class="btn" id="panelToggle" type="button" aria-pressed="false" title="Show or hide what the agent looked at">Agent view</button>
+  <a class="btn" href="/graph" id="graphLink">Graph</a>
+  <button class="btn" id="clear" type="button">New conversation</button>
+</header>
+<div class="work closed" id="work">
+  <main><div class="conv" id="conv"></div></main>
+  <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize the agent panel" aria-valuemin="320" tabindex="0" title="Drag to resize (arrow keys work too)"></div>
+  <aside class="panel" id="panel" aria-label="What the agent looked at">
+    <div class="phead">
+      <h2>What the agent looked at</h2>
+      <span class="pcounts" aria-live="polite"><span><b id="pc-nodes">0</b> nodes</span><span><b id="pc-tables">0</b> tables</span><span><b id="pc-joins">0</b> joins</span></span>
+      <span class="right">
+        <label class="field">speed <select id="speed" aria-label="Animation speed"><option value="slow">slow</option><option value="normal" selected>normal</option><option value="fast">fast</option></select></label>
+        <button class="btn" id="panelFit" type="button" title="Fit the whole picture in view">Fit</button>
+        <a id="explorerLink" href="/graph">Open in graph explorer</a><button class="btn" id="panelHide" type="button">Hide</button></span>
+    </div>
+    <div class="pgraph">
+      <div id="pnet"></div>
+      <div class="pempty" id="pempty"><p>Ask a question and the tables, columns, concepts and metrics the agent looks at appear here as it works.</p></div>
+      <div class="plegend" aria-hidden="true">
+        <span><svg viewBox="0 0 18 12"><rect class="n-hit" x="1.5" y="1.5" width="15" height="9" rx="1"/></svg>looked at</span>
+        <span><svg viewBox="0 0 18 12"><rect class="n-sel" x="1.5" y="1.5" width="15" height="9" rx="1"/></svg>chosen table</span>
+        <span><svg viewBox="0 0 18 12"><circle class="n-used" cx="9" cy="6" r="4"/></svg>used column</span>
+        <span><svg viewBox="0 0 18 12"><polygon class="n-concept" points="9,1 13.5,3.5 13.5,8.5 9,11 4.5,8.5 4.5,3.5"/></svg>concept</span>
+        <span><svg viewBox="0 0 18 12"><polygon class="n-metric" points="9,0.5 14,3.3 14,8.7 9,11.5 4,8.7 4,3.3"/></svg>metric</span>
+        <span><svg viewBox="0 0 18 12"><line class="e-join" x1="1" y1="6" x2="17" y2="6"/></svg>join</span>
+        <span><svg viewBox="0 0 18 12"><line class="e-lin" x1="1" y1="6" x2="17" y2="6"/></svg>lineage</span>
+      </div>
+    </div>
+    <ol class="ptrail" id="ptrail" aria-label="Reasoning trail"></ol>
+  </aside>
+  <div class="composer">
+    <div class="inner">
+      <div class="chips" id="starters"></div>
+      <form id="form">
+        <textarea id="q" rows="1" placeholder="Ask a question, e.g. revenue by product category, monthly order count in 2024, top 5 products by revenue…" aria-label="Your question"></textarea>
+        <label class="deep" id="deepLabel" title="Let the model plan several sub-questions and combine them into one story (needs a configured model)"><input type="checkbox" id="deep"><span class="long">Deep analysis</span><span class="short" aria-hidden="true">Deep</span></label>
+        <button class="send" id="send" type="submit">Ask</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.9/dist/vis-network.min.js"></script>
+<script src="/static/graph-panel.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const store = {
+    get(k) { try { return sessionStorage.getItem(k) || ''; } catch { return ''; } },
+    set(k, v) { try { sessionStorage.setItem(k, v); } catch { /* storage unavailable */ } },
+  };
+  const conv = $('conv');
+  const charts = [];
+  // the workspace comes from ?ws= (or the shell's fallback) once the shell is mounted; the transcript is kept per workspace
+  let history = [], WS = '';
+  const histKey = () => 'kp-chat:' + WS;
+  const wsName = () => WS;
+  const apiKey = () => KP.key();
+
+  function T() {
+    const cs = getComputedStyle(document.documentElement); const g = k => cs.getPropertyValue(k).trim();
+    return { ink: g('--ink'), muted: g('--muted'), line: g('--line'), series: g('--series'), soft: g('--series-soft') };
+  }
+  function fmt(v, unit) {
+    if (v === null || v === undefined) return '';
+    if (typeof v !== 'number') return String(v);
+    if (unit === 'ratio') return (v * 100).toFixed(1) + '%';
+    if (Number.isInteger(v)) return v.toLocaleString();
+    return v.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  }
+  function fmtShort(v, unit) {
+    if (typeof v !== 'number') return v;
+    if (unit === 'ratio') return (v * 100).toFixed(0) + '%';
+    const a = Math.abs(v);
+    if (a >= 1e6) return (v / 1e6).toFixed(1) + 'M';
+    if (a >= 1e4) return (v / 1e3).toFixed(0) + 'K';
+    return Number.isInteger(v) ? v.toLocaleString() : v.toFixed(1);
+  }
+  function timeOf(ts) { return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+
+  // session cookie (+ X-API-Key when a key is stored); errors carry .status and the server's detail message
+  const api = (path, opts = {}) => KP.api(path, opts);
+  // The streaming endpoint answers with text/event-stream (one `data: {json}` per event). EventSource cannot POST,
+  // so the body is read with fetch + a reader, split on blank lines. Resolves with the final answer/error event.
+  async function streamAsk(ws, body, onEvent) {
+    let res;
+    try { res = await fetch(`/v1/workspaces/${encodeURIComponent(ws)}/chat/stream`, { method: 'POST', credentials: 'same-origin', headers: KP.headers({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) }); }
+    catch { const e = new Error('Could not reach the server'); e.status = 0; throw e; }
+    if (!res.ok) { const b = await res.json().catch(() => ({})); const e = new Error(b.detail || `${res.status} ${res.statusText}`); e.status = res.status; throw e; }
+    if (!res.body) { const e = new Error('streaming not supported'); e.status = 0; throw e; }
+    const reader = res.body.getReader(), dec = new TextDecoder(); let buf = '', last = null;
+    const handle = chunk => {
+      for (const line of chunk.split('\n')) {
+        if (!line.startsWith('data:')) continue;
+        let ev; try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
+        onEvent(ev); if (ev.type === 'answer' || ev.type === 'error') last = ev;
+      }
+    };
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      let i; while ((i = buf.indexOf('\n\n')) >= 0) { handle(buf.slice(0, i)); buf = buf.slice(i + 2); }
+    }
+    buf += dec.decode(); if (buf.trim()) handle(buf);
+    return last;
+  }
+
+  // ---- the agent panel ------------------------------------------------------------------------
+  const work = $('work');
+  let liveThinking = null, lastEntry = null;
+  const local = {
+    get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
+  };
+  // the theme (localStorage kp-theme, data-theme on <html>) is handled by the shell in app.js; the charts and the
+  // panel restyle themselves through the MutationObserver below
+  const panel = window.KPGraphPanel ? KPGraphPanel.create({
+    net: $('pnet'), trail: $('ptrail'), speed: local.get('kp-speed') || 'normal',
+    onCounts: c => { $('pc-nodes').textContent = c.nodes; $('pc-tables').textContent = c.tables; $('pc-joins').textContent = c.joins; $('pempty').hidden = c.nodes > 0; },
+    onTrail: text => { if (liveThinking) liveThinking.textContent = text; },
+    onIdle: () => { if (lastEntry && lastEntry.answer) { lastEntry.trail = panel.getTrail(); persist(); } },
+  }) : null;
+  function panelOpen(open, remember) {
+    work.classList.toggle('closed', !open);
+    $('panelToggle').setAttribute('aria-pressed', String(open));
+    if (remember) store.set('kp-panel', open ? 'open' : 'closed');
+    if (open && panel) requestAnimationFrame(() => panel.show());
+  }
+  $('panelToggle').addEventListener('click', () => panelOpen(work.classList.contains('closed'), true));
+  $('panelHide').addEventListener('click', () => { panelOpen(false, true); $('panelToggle').focus(); });
+  $('panelFit').addEventListener('click', () => { if (panel) panel.fit(); });
+  $('speed').value = local.get('kp-speed') || 'normal';
+  $('speed').addEventListener('change', () => { local.set('kp-speed', $('speed').value); if (panel) panel.setSpeed($('speed').value); });
+  // resizable: drag the splitter (or focus it and use the arrow keys); the width is remembered for the session
+  const splitter = $('splitter'); let panelW = 0, drag = false;
+  function setPanelWidth(px) {
+    const max = Math.max(320, work.clientWidth * 0.72);
+    panelW = Math.round(Math.max(320, Math.min(max, px)));
+    work.style.setProperty('--panel-w', panelW + 'px'); splitter.setAttribute('aria-valuenow', String(panelW)); splitter.setAttribute('aria-valuemax', String(Math.round(max)));
+  }
+  splitter.addEventListener('pointerdown', ev => { drag = true; splitter.setPointerCapture(ev.pointerId); splitter.classList.add('on'); ev.preventDefault(); });
+  splitter.addEventListener('pointermove', ev => { if (drag) setPanelWidth(work.getBoundingClientRect().right - ev.clientX); });
+  const endDrag = () => { if (!drag) return; drag = false; splitter.classList.remove('on'); store.set('kp-panel-w', String(panelW)); if (panel) panel.resize(); };
+  splitter.addEventListener('pointerup', endDrag); splitter.addEventListener('pointercancel', endDrag);
+  splitter.addEventListener('keydown', ev => {
+    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+    ev.preventDefault(); setPanelWidth((panelW || work.clientWidth / 2) + (ev.key === 'ArrowLeft' ? 24 : -24)); store.set('kp-panel-w', String(panelW)); if (panel) panel.resize();
+  });
+  if (+store.get('kp-panel-w')) setPanelWidth(+store.get('kp-panel-w'));
+  window.addEventListener('resize', () => { if (panelW) setPanelWidth(panelW); });
+  function syncLinks() { const q = '?ws=' + encodeURIComponent(wsName()); $('explorerLink').href = '/graph' + q; $('graphLink').href = '/graph' + q; }
+
+  // ---- rendering --------------------------------------------------------------------------------
+  function add(el) { conv.appendChild(el); el.scrollIntoView({ block: 'end', behavior: reduced() ? 'auto' : 'smooth' }); return el; }
+  function userMsg(text, ts) {
+    const el = document.createElement('div'); el.className = 'msg user';
+    el.innerHTML = `<div class="bubble">${esc(text)}</div><span class="when">${timeOf(ts)}</span>`;
+    return add(el);
+  }
+  function thinking() {
+    const el = document.createElement('div'); el.className = 'msg';
+    el.innerHTML = `<div class="card"><div class="thinking"><i></i><span>Looking up the context and computing…</span></div></div>`;
+    return add(el);
+  }
+  function table(cols, rows, unit, limit = 200) {
+    const numCols = cols.map((_, i) => rows.length > 0 && rows.every(r => typeof r[i] === 'number' || r[i] === null));
+    return `<div class="tablewrap"><table><thead><tr>${cols.map((c, i) => `<th class="${numCols[i] ? 'num' : ''}">${esc(c)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.slice(0, limit).map(r => `<tr>${r.map((v, i) => `<td class="${numCols[i] ? 'num' : ''}">${esc(numCols[i] ? fmt(v, i === cols.length - 1 ? unit : '') : v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+      + (rows.length > limit ? `<p class="when">Showing ${limit} of ${rows.length} rows.</p>` : '');
+  }
+  function chartBlock(chart, unit, id) {
+    if (chart && chart.type === 'number') {
+      return `<div class="number"><b>${esc(fmt(chart.value, unit))}</b><span>${esc(chart.title)}${unit && unit !== 'ratio' && unit !== 'count' ? ' · ' + esc(unit) : ''}</span></div>`;
+    }
+    if (chart && (chart.type === 'bar' || chart.type === 'line')) {
+      return `<div><p class="chart-title">${esc(chart.title)}</p><div class="chart"><canvas id="${id}" role="img" aria-label="${esc(chart.title)}"></canvas></div></div>`;
+    }
+    return '';
+  }
+  const drawable = c => c && (c.type === 'bar' || c.type === 'line');
+  function answerCard(a, ts) {
+    const el = document.createElement('div'); el.className = 'msg';
+    const unit = (a.plan && a.plan.unit) || (a.chart && a.chart.unit) || '';
+    const chartId = 'c' + Math.random().toString(36).slice(2);
+    const ex = a.explanation || {};
+    const colsHtml = (ex.columns || []).length ? `<div class="tablewrap"><table class="cols"><thead><tr><th>Column</th><th>Means</th><th>Glossary</th><th>Derived from</th></tr></thead><tbody>${ex.columns.map(c => `
+      <tr><td>${esc(c.column)}${c.sensitivity === 'pii' ? ' <span class="tag">pii</span>' : ''}</td><td>${esc(c.meaning || c.business_name || '')}${c.meaning && c.meaning_status && c.meaning_status !== 'accepted' ? ` <span class="tag">${esc(c.meaning_status)}</span>` : ''}</td><td>${esc((c.glossary || []).join(', '))}</td>
+      <td>${esc((c.derived_from || []).map(d => d.transform ? `${d.from} via ${d.transform}` : d.from).join('; '))}</td></tr>`).join('')}</tbody></table></div>` : '';
+    const status = a.status === 'preview' ? `<div class="meta"><span class="tag">no model configured</span></div>` : '';
+    // multi-step answers: one compact sub-card per step (its question, chart or small table, SQL)
+    const steps = Array.isArray(a.steps) ? a.steps : [];
+    const stepsHtml = steps.length ? `<div class="substeps">${steps.map((s, i) => {
+      const su = (s.chart && s.chart.unit) || '';
+      const cid = chartId + 's' + i;
+      const viz = chartBlock(s.chart, su, cid) || ((s.columns || []).length && (s.rows || []).length ? table(s.columns, s.rows, su, 8) : '<p class="empty">No rows.</p>');
+      // the window and the categorical filters the planner put on this step, so a reader sees what was compared
+      const conds = [];
+      if (s.start && s.end) conds.push(`${s.start} to ${s.end}`);
+      (Array.isArray(s.filters) ? s.filters : []).forEach(f => conds.push(`${f.concept} ${f.op || '='} ${Array.isArray(f.value) ? f.value.join(', ') : f.value}`));
+      const condHtml = conds.map(c => `<span class="tag">${esc(c)}</span>`).join(' ');
+      return `<div class="substep"><p class="sq"><span class="tag">${esc(s.id || 's' + (i + 1))}</span><span>${esc(s.question || '')}</span>${condHtml ? ' ' + condHtml : ''}</p>
+        ${s.purpose ? `<p class="purpose">${esc(s.purpose)}</p>` : ''}${viz}
+        ${s.narrative ? `<p class="purpose">${esc(s.narrative)}</p>` : ''}
+        <details><summary>SQL${s.row_count !== undefined ? ` · ${s.row_count} row${s.row_count === 1 ? '' : 's'}` : ''}</summary><pre>${esc(s.sql || '')}</pre></details></div>`;
+    }).join('')}</div>` : '';
+    el.innerHTML = `<div class="card">
+      ${status}
+      <p class="story">${esc(a.narrative)}</p>
+      ${a.approach ? `<p class="approach">${esc(a.approach)}</p>` : ''}
+      ${(a.insights || []).length ? `<ul class="insights">${a.insights.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : ''}
+      ${chartBlock(a.chart, unit, chartId)}
+      ${stepsHtml}
+      ${(a.caveats || []).length ? `<ul class="caveats">${a.caveats.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
+      <div class="meta"><span>${a.row_count} row${a.row_count === 1 ? '' : 's'}</span><span>source <span class="mono">${esc(a.source)}</span></span>
+        ${(ex.tables || []).length ? `<span>tables <span class="mono">${esc(ex.tables.join(', '))}</span></span>` : ''}
+        ${(a.masked || []).length ? `<span>masked: ${esc(a.masked.join(', '))}</span>` : ''}${steps.length ? `<span>${steps.length} steps</span>` : ''}<span>${a.elapsed_ms} ms</span></div>
+      <details><summary>Data (${a.row_count} rows)</summary>${(a.rows || []).length ? table(a.columns, a.rows, unit) : '<p class="empty">No rows.</p>'}</details>
+      <details><summary>How this was computed</summary>
+        ${ex.summary ? `<p class="when">${esc(ex.summary)}</p>` : ''}
+        ${(ex.steps || []).length ? `<ol class="steps">${ex.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
+        ${(ex.joins || []).length ? `<p class="when">Joins: <span class="mono">${esc(ex.joins.join(' · '))}</span></p>` : ''}
+        ${colsHtml}
+        ${(ex.glossary || []).length ? `<p class="when">Glossary: ${esc(ex.glossary.map(g => `${g.term}: ${g.definition}`).join(' · '))}</p>` : ''}
+        <pre>${esc(a.sql)}</pre></details>
+      <div class="feedback"><span>Was this right?</span><button class="up" data-fb="1">Yes</button><button class="down" data-fb="0">No</button><span class="fbnote" hidden><input placeholder="What was wrong? (optional)"><button data-fbsend="1">Send</button></span><span class="fbdone" hidden></span></div>
+      ${(a.suggestions || []).length ? `<div class="chips">${a.suggestions.map(s => `<button class="chip" data-ask="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : ''}
+    </div><span class="when">${timeOf(ts)}</span>`;
+    add(el);
+    if (drawable(a.chart)) drawChart(el.querySelector('#' + chartId), a.chart, unit);
+    steps.forEach((s, i) => { if (drawable(s.chart)) drawChart(el.querySelector('#' + chartId + 's' + i), s.chart, (s.chart && s.chart.unit) || ''); });
+    wireFeedback(el, a);
+    return el;
+  }
+  function drawChart(canvas, spec, unit) {
+    if (typeof Chart === 'undefined' || !canvas) return;
+    const t = T();
+    const horizontal = spec.type === 'bar' && spec.horizontal;
+    const value = (v) => fmt(v, unit);
+    const font = { family: getComputedStyle(document.documentElement).getPropertyValue('--sans').trim() || 'Instrument Sans, sans-serif', size: 11.5 };
+    Chart.defaults.font.family = font.family;
+    const shorten = function (v) { const l = this.getLabelForValue(v); return l.length > 18 ? l.slice(0, 17) + '…' : l; };
+    // the category axis keeps Chart.js's own label callback (never pass an explicit undefined: it overrides it)
+    const categoryAxis = { grid: { display: false, color: t.line }, ticks: { color: t.muted, font, callback: shorten, maxRotation: 0, autoSkip: !horizontal } };
+    const valueAxis = { grid: { display: true, color: t.line }, ticks: { color: t.muted, font, callback: (v) => fmtShort(v, unit) }, beginAtZero: true };
+    // one series by default; a result with a small category column comes as spec.series, one colour per category
+    const multi = Array.isArray(spec.series) && spec.series.length > 1;
+    const palette = ['--series', '--series-2', '--series-3', '--series-4', '--series-5'].map(k => getComputedStyle(document.documentElement).getPropertyValue(k).trim() || t.series);
+    const datasets = (sp, th) => (multi ? sp.series : [{ name: sp.y_label || '', y: sp.y }]).map((sr, i) => {
+      const c = multi ? palette[i % palette.length] : th.series, line = sp.type === 'line';
+      return { data: sr.y, label: sr.name, backgroundColor: line ? (multi ? 'transparent' : th.soft) : c, borderColor: c, borderWidth: line ? 2 : 0,
+        borderRadius: 4, borderSkipped: false, maxBarThickness: multi ? 18 : 26, pointRadius: line ? (sp.x.length > 60 ? 0 : 2.5) : 0, pointHoverRadius: 5,
+        pointBackgroundColor: c, fill: line && !multi, tension: 0.25, spanGaps: true,
+        // the latest period is still running: draw its segment dashed so a short month does not read as a collapse
+        segment: line && sp.partial_last ? { borderDash: ctx => (ctx.p1DataIndex === sp.x.length - 1 ? [5, 4] : undefined) } : undefined };
+    });
+    const cfg = {
+      type: spec.type,
+      data: { labels: spec.x, datasets: datasets(spec, t) },
+      options: { indexAxis: horizontal ? 'y' : 'x', responsive: true, maintainAspectRatio: false, animation: reduced() ? false : { duration: 400 },
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { display: multi, position: 'bottom', labels: { color: t.muted, font, boxWidth: 10, boxHeight: 10, usePointStyle: true } },
+          tooltip: { callbacks: { label: ctx => `${ctx.dataset.label || spec.y_label || ''}: ${value(ctx.raw)}` } } },
+        scales: horizontal ? { x: valueAxis, y: categoryAxis } : { x: categoryAxis, y: valueAxis } },
+    };
+    charts.push({ chart: new Chart(canvas, cfg), spec, unit });
+  }
+  // clarify options come in two shapes: {source, label, table} (which source?) or {label, question} (a refined question)
+  function clarifyCard(a, ts) {
+    const el = document.createElement('div'); el.className = 'msg';
+    const opts = (a.options || []).map(o => o.source
+      ? `<button type="button" data-ask="${esc(a.question)}" data-source="${esc(o.source)}"><b>${esc(o.source)}</b> <span class="when">· ${esc(o.label || o.table || '')}</span></button>`
+      : `<button type="button" data-ask="${esc(o.question || o.label)}"><b>${esc(o.label || o.question)}</b>${o.question && o.question !== o.label ? ` <span class="when">· ${esc(o.question)}</span>` : ''}</button>`);
+    el.innerHTML = `<div class="card clarify"><p class="story">${esc(a.message)}</p><div class="options">${opts.join('')}</div></div><span class="when">${timeOf(ts)}</span>`;
+    return add(el);
+  }
+  function noticeCard(a, ts, kind) {
+    const el = document.createElement('div'); el.className = 'msg';
+    const text = a.message || a.error || (a.status === 'needs_llm' ? 'This question needs a configured model (set KP_LLM_MODEL) because it is not one of the pack\'s metrics.' : 'Something went wrong.');
+    const ctx = a.context && a.context.tables ? `<p class="when">Relevant tables: <span class="mono">${esc(a.context.tables.map(t => t.name).join(', '))}</span></p>` : '';
+    const sql = a.sql ? `<pre>${esc(a.sql)}</pre>` : '';
+    el.innerHTML = `<div class="card ${kind}"><p class="story">${esc(text)}</p>${ctx}${sql}</div><span class="when">${timeOf(ts)}</span>`;
+    return add(el);
+  }
+  function render(entry) {
+    if (entry.role === 'user') return userMsg(entry.text, entry.ts);
+    const a = entry.answer;
+    if (a.status === 'ok' || a.status === 'preview') return answerCard(a, entry.ts);
+    if (a.status === 'clarify') return clarifyCard(a, entry.ts);
+    return noticeCard(a, entry.ts, a.status === 'sql_failed' || a.status === 'error' ? 'error' : 'notice');
+  }
+  function welcome() {
+    const el = document.createElement('div'); el.className = 'msg';
+    const name = ($('wsname').textContent || '').trim();
+    el.innerHTML = `<div class="welcome"><h2>What would you like to know${name && name !== 'none' ? ` about ${esc(name)}` : ''}?</h2>
+      <p>Ask in plain words. You get a short answer, a chart, the rows and the SQL that produced them. Turn on the agent view to watch which tables and columns it uses.</p>
+      <div class="kinds" aria-hidden="true"><span><i class="dot asset"></i>tables</span><span><i class="dot field"></i>columns</span><span><i class="dot concept"></i>meanings</span><span><i class="dot metric"></i>metrics</span></div></div>`;
+    conv.appendChild(el);
+  }
+  function wireFeedback(el, a) {
+    const box = el.querySelector('.feedback');
+    const note = box.querySelector('.fbnote'), done = box.querySelector('.fbdone');
+    let choice = null;
+    box.querySelectorAll('button[data-fb]').forEach(b => b.onclick = async () => {
+      choice = b.dataset.fb === '1';
+      box.querySelectorAll('button[data-fb]').forEach(x => x.classList.remove('sel')); b.classList.add('sel');
+      if (choice) await sendFeedback(a, true, null, done, note); else { note.hidden = false; note.querySelector('input').focus(); }
+    });
+    box.querySelector('button[data-fbsend]').onclick = () => sendFeedback(a, false, note.querySelector('input').value, done, note);
+  }
+  async function sendFeedback(a, correct, noteText, done, note) {
+    try {
+      await api(`/v1/workspaces/${encodeURIComponent(wsName())}/feedback`, { method: 'POST', body: JSON.stringify({ question: a.question, correct, sql: a.sql, source: a.source, note: noteText || null }) });
+      note.hidden = true; done.hidden = false; done.textContent = correct ? 'Thanks. Saved as a confirmed answer.' : 'Thanks. Saved for review.';
+    } catch (e) { done.hidden = false; done.textContent = 'Could not save: ' + e.message; }
+  }
+  function persist() { history = history.slice(-40); store.set(histKey(), JSON.stringify(history)); }
+
+  // ---- asking -----------------------------------------------------------------------------------
+  let busy = false;
+  async function ask(question, source) {
+    question = (question || '').trim();
+    if (!question || busy) return;
+    busy = true; $('send').disabled = true;
+    const ts = Date.now(), ws = wsName(), mode = $('deep').checked ? 'deep' : 'auto';
+    history.push({ role: 'user', text: question, ts }); userMsg(question, ts);
+    const wait = thinking(); liveThinking = wait.querySelector('.thinking span');
+    lastEntry = null;
+    if (panel) { panel.reset(); panel.load(ws, apiKey()); if (store.get('kp-panel') !== 'closed') panelOpen(true, true); }
+    const body = { question, source: source || null, mode };
+    const t0 = performance.now();
+    let entry;
+    try {
+      let a = null, streamed = false;
+      try {
+        const last = await streamAsk(ws, body, ev => { if (panel) panel.push(ev); });
+        if (!last) { const e = new Error('the stream ended without an answer'); e.status = 0; throw e; }
+        if (last.type === 'error') throw Object.assign(new Error(last.message || 'the agent failed'), { status: 500, fromAgent: true });
+        a = { ...last }; delete a.type; streamed = true;
+      } catch (e) {
+        if (e.status === 401 || e.status === 403 || e.fromAgent) throw e;
+        // the stream failed (not found, server error, network): the plain endpoint still answers
+        a = await api(`/v1/workspaces/${encodeURIComponent(ws)}/chat`, { method: 'POST', body: JSON.stringify(body) });
+      }
+      a.question = a.question || question;
+      if (a.elapsed_ms === undefined) a.elapsed_ms = Math.round(performance.now() - t0);
+      wait.remove(); liveThinking = null;
+      entry = { role: 'assistant', answer: a, ts: Date.now() };
+      if (panel && !streamed) { panel.reset(); panel.push({ type: 'answer', ...a }); }
+    } catch (e) {
+      wait.remove(); liveThinking = null;
+      entry = { role: 'assistant', answer: { status: 'error', message: e.message + (e.status === 401 ? ' Your session may have expired: sign in again.' : e.status === 403 ? ' Your role does not allow this; an API key with the analyst role can be set on the settings page.' : '') }, ts: Date.now() };
+      if (e.status === 401) setTimeout(() => location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search)), 1500);
+      if (panel && !e.fromAgent) panel.push({ type: 'error', message: e.message });
+    }
+    history.push(entry); lastEntry = entry; render(entry);
+    persist();
+    busy = false; $('send').disabled = false; $('q').focus();
+  }
+  conv.addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-ask]'); if (!b) return;
+    ask(b.dataset.ask, b.dataset.source || null);
+  });
+  $('form').addEventListener('submit', ev => { ev.preventDefault(); const q = $('q').value; $('q').value = ''; $('q').style.height = 'auto'; ask(q); });
+  $('q').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); $('form').requestSubmit(); } });
+  $('q').addEventListener('input', () => { const q = $('q'); q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 120) + 'px'; });
+  $('clear').addEventListener('click', () => { history = []; lastEntry = null; store.set(histKey(), '[]'); conv.innerHTML = ''; welcome(); if (panel) panel.reset(); });
+  $('deep').checked = store.get('kp-deep') === '1'; $('deepLabel').classList.toggle('on', $('deep').checked);
+  $('deep').addEventListener('change', () => { store.set('kp-deep', $('deep').checked ? '1' : '0'); $('deepLabel').classList.toggle('on', $('deep').checked); });
+
+  const STARTERS = ['Revenue by product category', 'Monthly revenue trend', 'Top 5 products by revenue', 'Return rate by return reason',
+    'Why did revenue drop in the second half of 2024 compared to the first half?',
+    'Which product categories grew the most from 2023 to 2024, and did their average order value change?',
+    'Is the APP channel losing share of orders over time?'];
+  const renderStarters = list => { $('starters').innerHTML = list.map(s => `<button class="chip" data-ask="${esc(s)}" type="button">${esc(s)}</button>`).join(''); };
+  renderStarters(STARTERS);
+  $('starters').addEventListener('click', ev => { const b = ev.target.closest('button[data-ask]'); if (b) ask(b.dataset.ask); });
+  // starter questions built from this workspace's own metrics, so a freshly connected database gets relevant chips;
+  // called once the shell has resolved the workspace
+  async function loadStarters() {
+    try {
+      const res = await KP.api(`/v1/workspaces/${encodeURIComponent(wsName())}/metrics`);
+      const metrics = (Array.isArray(res) ? res : (res && res.metrics) || []).filter(m => m && m.name);
+      if (!metrics.length) return;
+      const pretty = id => String(id).split('.').pop().replace(/_/g, ' ');
+      const out = [];
+      const dimId = m => { const d = (m.dimensions || [])[0]; return d ? (typeof d === 'string' ? d : d.concept || d.column || '') : ''; };
+      for (const m of metrics) {
+        if (dimId(m) && out.length < 4) out.push(`${m.name} by ${pretty(dimId(m))}`);
+      }
+      const first = metrics[0].name, lower = first.charAt(0).toLowerCase() + first.slice(1);
+      out.push(`Monthly ${lower} trend`, `Why did ${lower} change over the last year?`);
+      const withDim = metrics.find(m => dimId(m));
+      if (withDim) out.push(`Which ${pretty(dimId(withDim))} has the highest ${withDim.name.toLowerCase()}, and is it growing?`);
+      renderStarters(out);
+    } catch { /* keep the generic starters */ }
+  }
+
+  fetch('/readyz').then(r => r.json()).then(d => {
+    const on = d.llm_provider && d.llm_provider !== 'offline';
+    if (on && d.llm_last_error) {
+      $('model').textContent = `model ${d.llm} failing: ${d.llm_last_error.slice(0, 80)}`; $('model').title = d.llm_last_error;
+    } else {
+      $('model').textContent = on ? `model: ${d.llm}` : 'no model: metric questions only';
+    }
+    $('model').classList.toggle('on', !!on && !d.llm_last_error);
+  }).catch(() => { $('model').textContent = 'server unreachable'; });
+
+  function restyleCharts() {
+    const t = T();
+    for (const c of charts) {
+      const ds = c.chart.data.datasets[0];
+      ds.backgroundColor = c.spec.type === 'bar' ? t.series : t.soft; ds.borderColor = t.series; ds.pointBackgroundColor = t.series;
+      for (const ax of Object.values(c.chart.options.scales)) { if (ax.grid) ax.grid.color = t.line; if (ax.ticks) ax.ticks.color = t.muted; }
+      c.chart.update('none');
+    }
+    if (panel) panel.restyle();
+  }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', restyleCharts);
+  new MutationObserver(restyleCharts).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+  // ---- boot: sign-in check and shell, then replay the transcript; the last answer's trace rebuilds the panel ----
+  // when the workspace has neither sources nor metrics, the chat cannot answer anything yet: say so, with the way out
+  function setupNotice(ov) {
+    const sources = Array.isArray(ov.sources) ? ov.sources.length : (ov.sources || 0);
+    const metrics = ov.knowledge && Array.isArray(ov.knowledge.metrics) ? ov.knowledge.metrics.length : ((ov.knowledge && ov.knowledge.metrics) || 0);
+    if (sources > 0 || metrics > 0) return;
+    const el = document.createElement('div'); el.className = 'msg';
+    el.innerHTML = `<div class="card notice"><p class="story">This workspace has no sources and no metrics yet, so there is nothing to ask about. <a href="/workspaces/${encodeURIComponent(WS)}">Connect a database and set up knowledge on the workspace page.</a></p></div>`;
+    conv.prepend(el);
+  }
+  (async () => {
+    const shell = await KP.mountShell({ active: 'chat' });
+    WS = shell.ws;
+    if (WS) loadStarters();
+    if (!WS) {
+      $('wsname').textContent = 'none'; $('send').disabled = true;
+      conv.innerHTML = `<div class="msg"><div class="card notice"><p class="story">You have no workspace yet. <a href="/">Create one</a> to connect a database and start asking questions.</p></div></div>`;
+      return;
+    }
+    $('wsname').textContent = shell.workspace ? (shell.workspace.name || WS) : WS;
+    document.title = `Ask your data · ${$('wsname').textContent} · ${shell.appName}`;
+    syncLinks();
+    try { history = JSON.parse(store.get(histKey()) || '[]'); } catch { history = []; }
+    if (!Array.isArray(history)) history = [];
+    if (history.length) history.forEach(render); else welcome();
+    const last = [...history].reverse().find(e => e.role === 'assistant' && e.answer && e.answer.trace);
+    if (last) lastEntry = last;
+    if (last && panel) {
+      panelOpen(store.get('kp-panel') === 'open', false);
+      panel.load(wsName(), apiKey()).then(() => panel.rebuild(last.answer, last.trail));
+    } else panelOpen(false, false);
+    $('q').focus();
+    api(`/v1/workspaces/${encodeURIComponent(WS)}/overview`).then(setupNotice).catch(() => { /* the chat still works without the overview */ });
+  })().catch(e => { conv.innerHTML = `<div class="msg"><div class="card error"><p class="story">${esc(e.message || String(e))}</p></div></div>`; });
+
+  // for trying the rendering with a hand-crafted answer from the console: kpChatDebug.show({status:'ok', ...})
+  window.kpChatDebug = { show(a, question) {
+    a = { question: question || a.question || 'debug', ...a }; const entry = { role: 'assistant', answer: a, ts: Date.now() };
+    history.push(entry); lastEntry = entry; render(entry); persist();
+    if (panel) { panel.reset(); panel.load(wsName(), apiKey()); panelOpen(true, false); panel.push({ type: 'answer', ...a }); }
+  } };
+})();
+</script>
+</body>
+</html>

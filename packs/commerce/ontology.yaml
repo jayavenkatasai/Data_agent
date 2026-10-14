@@ -1,0 +1,200 @@
+entities:
+  - id: Customer
+    name: Customer
+    description: A person or organisation that buys products.
+    synonyms: [client, buyer, shopper, consumer, account holder, purchaser]
+    attributes:
+      - {id: customer_id, name: Customer ID, key: true, description: Unique identifier of the customer, synonyms: [customer number, buyer id, client id]}
+      - {id: first_name, name: First name, description: Given name of the customer, synonyms: [given name, forename]}
+      - {id: last_name, name: Last name, description: Family name of the customer, synonyms: [surname, family name]}
+      - {id: full_name, name: Full name, description: Complete display name of the customer, synonyms: [customer name, display name]}
+      - {id: email, name: Email address, description: Customer contact email, synonyms: [email address, e-mail]}
+      - {id: phone, name: Phone number, description: Customer contact phone number, synonyms: [telephone, mobile, phone number]}
+      - {id: birth_date, name: Date of birth, description: Customer birth date, synonyms: [dob, birthday, birth date]}
+      - {id: created_date, name: Signup date, description: When the customer account was created, synonyms: [registration date, signup date, created date, join date]}
+      - {id: city, name: City, description: City where the customer lives, synonyms: [customer city, buyer city, town]}
+      - {id: state, name: State, description: State or region where the customer lives, synonyms: [customer state, buyer state, region, province]}
+      - {id: segment, name: Customer segment, description: Marketing segment the customer belongs to, synonyms: [segment name, tier]}
+
+  - id: CustomerSegment
+    name: Customer segment
+    description: A marketing grouping of customers such as consumer, small business or enterprise.
+    synonyms: [segment, tier, customer group]
+    attributes:
+      - {id: segment_code, name: Segment code, key: true, description: Short code identifying the segment, synonyms: [segment id]}
+      - {id: segment_name, name: Segment name, description: Readable name of the segment}
+
+  - id: Address
+    name: Address
+    description: A postal address, used for shipping or billing.
+    synonyms: [location, shipping address, postal address]
+    attributes:
+      - {id: address_id, name: Address ID, key: true, description: Unique identifier of the address}
+      - {id: street, name: Street line, description: Street and house number, synonyms: [address line, line 1, street address]}
+      - {id: city, name: City, description: City of the address, synonyms: [town]}
+      - {id: state, name: State, description: State or region of the address, synonyms: [province, region, state code]}
+      - {id: postal_code, name: Postal code, description: Postal or ZIP code, synonyms: [zip, zip code, postcode]}
+      - {id: country, name: Country, description: Country of the address, synonyms: [country code, nation]}
+
+  - id: Product
+    name: Product
+    description: An item that can be sold, also called a listing or SKU.
+    synonyms: [item, sku, listing, article, merchandise, goods]
+    attributes:
+      - {id: product_id, name: Product ID, key: true, description: Unique identifier of the product, synonyms: [item id, listing id, sku id]}
+      - {id: product_name, name: Product name, description: Display name or title of the product, synonyms: [title, item name, listing title]}
+      - {id: sku, name: SKU, description: Stock keeping unit code, synonyms: [stock keeping unit, sku code, item code]}
+      - {id: list_price, name: List price, description: Standard selling price of one unit, synonyms: [unit price, price, selling price]}
+      - {id: unit_cost, name: Unit cost, description: Cost to acquire or make one unit, synonyms: [cost, standard cost, cost price]}
+      - {id: is_active, name: Active flag, description: Whether the product is currently sold, synonyms: [active, discontinued flag, status flag]}
+      - {id: category, name: Category, description: Category name the product belongs to, synonyms: [product category, department]}
+
+  - id: ProductCategory
+    name: Product category
+    description: A hierarchical grouping of products.
+    synonyms: [category, department, product group, taxonomy node]
+    attributes:
+      - {id: category_id, name: Category ID, key: true, description: Unique identifier of the category}
+      - {id: category_name, name: Category name, description: Readable name of the category}
+      - {id: parent_category_id, name: Parent category, description: The category one level up in the hierarchy, synonyms: [parent category]}
+
+  - id: Supplier
+    name: Supplier
+    description: A company that provides products to the business.
+    synonyms: [vendor, manufacturer, provider]
+    attributes:
+      - {id: supplier_id, name: Supplier ID, key: true, description: Unique identifier of the supplier, synonyms: [vendor id]}
+      - {id: supplier_name, name: Supplier name, description: Name of the supplier, synonyms: [vendor name]}
+      - {id: country, name: Supplier country, description: Country where the supplier is based}
+
+  - id: Seller
+    name: Seller
+    description: A third-party merchant selling through a marketplace.
+    synonyms: [merchant, vendor, store, shop]
+    attributes:
+      - {id: seller_id, name: Seller ID, key: true, description: Unique identifier of the seller, synonyms: [merchant id]}
+      - {id: city, name: Seller city, description: City where the seller is located, synonyms: [seller city]}
+      - {id: state, name: Seller state, description: State where the seller is located, synonyms: [seller state]}
+
+  - id: Order
+    name: Order
+    description: A purchase placed by a customer, containing one or more order lines.
+    synonyms: [sales order, purchase, transaction, basket, order header]
+    attributes:
+      - {id: order_id, name: Order ID, key: true, description: Unique identifier of the order, synonyms: [order number, order reference]}
+      - {id: order_date, name: Order date, description: When the order was placed, synonyms: [purchase date, purchase timestamp, order timestamp]}
+      - {id: order_status, name: Order status, description: Current state of the order such as placed, shipped, delivered or cancelled, synonyms: [status]}
+      - {id: channel, name: Sales channel, description: Where the order was placed, for example web, store or app, synonyms: [channel code]}
+
+  - id: OrderLine
+    name: Order line
+    description: One product within an order, with quantity and price.
+    synonyms: [order item, line item, sales line]
+    attributes:
+      - {id: line_id, name: Order line ID, key: true, description: Unique identifier of the order line, synonyms: [line item id]}
+      - {id: line_number, name: Line number, description: Position of the item within the order, synonyms: [item sequence, line sequence]}
+      - {id: quantity, name: Quantity, description: Number of units ordered, synonyms: [qty, units]}
+      - {id: unit_price, name: Unit sale price, description: Price charged per unit on this line, synonyms: [price, sale price, item price]}
+      - {id: discount_amount, name: Discount amount, description: Discount applied to the line, synonyms: [discount]}
+      - {id: gross_amount, name: Gross sales amount, description: Quantity times unit price before discounts, synonyms: [gross sales, gross revenue]}
+      - {id: net_amount, name: Net sales amount, description: Line revenue after discounts, synonyms: [net sales, net revenue, revenue]}
+      - {id: margin_amount, name: Margin amount, description: Net sales minus cost of goods, synonyms: [gross margin, profit]}
+      - {id: freight_amount, name: Freight amount, description: Shipping charge allocated to the line, synonyms: [freight value, shipping cost, delivery fee]}
+
+  - id: Payment
+    name: Payment
+    description: Money received for an order.
+    synonyms: [transaction, charge, remittance]
+    attributes:
+      - {id: payment_id, name: Payment ID, key: true, description: Unique identifier of the payment}
+      - {id: payment_date, name: Payment date, description: When the payment was received}
+      - {id: amount, name: Payment amount, description: Amount paid, synonyms: [paid amount]}
+      - {id: method, name: Payment method, description: How the customer paid, such as card or wallet, synonyms: [payment type, tender]}
+
+  - id: Shipment
+    name: Shipment
+    description: The physical delivery of an order.
+    synonyms: [delivery, fulfilment, consignment]
+    attributes:
+      - {id: shipment_id, name: Shipment ID, key: true, description: Unique identifier of the shipment}
+      - {id: ship_date, name: Ship date, description: When the shipment left the warehouse, synonyms: [dispatch date, shipped date]}
+      - {id: delivery_date, name: Delivery date, description: When the customer received the shipment, synonyms: [delivered date]}
+      - {id: carrier, name: Carrier, description: Shipping company used, synonyms: [courier, shipper]}
+      - {id: tracking_number, name: Tracking number, description: Carrier tracking reference, synonyms: [tracking id, awb]}
+
+  - id: Employee
+    name: Employee
+    description: A person who works for the business.
+    synonyms: [staff, worker, sales rep, associate]
+    attributes:
+      - {id: employee_id, name: Employee ID, key: true, description: Unique identifier of the employee, synonyms: [staff id]}
+      - {id: first_name, name: Employee first name, description: Given name of the employee}
+      - {id: last_name, name: Employee last name, description: Family name of the employee}
+      - {id: email, name: Employee email, description: Work email of the employee}
+      - {id: hire_date, name: Hire date, description: When the employee joined, synonyms: [start date, joining date]}
+      - {id: department, name: Department, description: Department the employee works in, synonyms: [team, department code]}
+      - {id: manager_id, name: Manager, description: The employee this person reports to, synonyms: [manager employee id, reports to]}
+
+  - id: Warehouse
+    name: Warehouse
+    description: A location where stock is held.
+    synonyms: [distribution center, depot, fulfilment center]
+    attributes:
+      - {id: warehouse_id, name: Warehouse ID, key: true, description: Unique identifier of the warehouse}
+      - {id: warehouse_name, name: Warehouse name, description: Name of the warehouse}
+      - {id: city, name: Warehouse city, description: City where the warehouse is}
+
+  - id: Inventory
+    name: Inventory
+    description: Stock level of a product at a warehouse.
+    synonyms: [stock, stock level, on hand]
+    attributes:
+      - {id: quantity_on_hand, name: Quantity on hand, description: Units currently in stock, synonyms: [stock quantity, on hand]}
+      - {id: count_date, name: Last count date, description: When the stock was last counted, synonyms: [stocktake date]}
+
+  - id: Return
+    name: Return
+    description: A product sent back by a customer, with any refund.
+    synonyms: [refund, rma, product return]
+    attributes:
+      - {id: return_id, name: Return ID, key: true, description: Unique identifier of the return}
+      - {id: return_date, name: Return date, description: When the return was received}
+      - {id: reason, name: Return reason, description: Why the customer returned the item, synonyms: [reason code]}
+      - {id: refund_amount, name: Refund amount, description: Money refunded to the customer, synonyms: [refund]}
+
+  - id: ProductReview
+    name: Product review
+    description: A customer's rating and feedback after a purchase.
+    synonyms: [review, rating, feedback]
+    attributes:
+      - {id: review_id, name: Review ID, key: true, description: Unique identifier of the review}
+      - {id: score, name: Review score, description: Rating from 1 to 5, synonyms: [rating, stars]}
+      - {id: review_date, name: Review date, description: When the review was written, synonyms: [comment timestamp, review timestamp]}
+
+  - id: SalesSummary
+    name: Sales summary
+    description: Aggregated sales figures by period, used for reporting.
+    synonyms: [revenue report, sales report, monthly revenue]
+    attributes:
+      - {id: period, name: Reporting period, description: The month or period being summarised, synonyms: [month, period]}
+      - {id: total_revenue, name: Total revenue, description: Total net sales in the period, synonyms: [total net amount, total sales]}
+      - {id: order_count, name: Order count, description: Number of orders in the period, synonyms: [orders, number of orders]}
+
+relations:
+  - {from: Order, relation: placed_by, to: Customer}
+  - {from: Order, relation: handled_by, to: Employee}
+  - {from: Order, relation: ships_to, to: Address}
+  - {from: OrderLine, relation: part_of, to: Order}
+  - {from: OrderLine, relation: for_product, to: Product}
+  - {from: Product, relation: in_category, to: ProductCategory}
+  - {from: Product, relation: supplied_by, to: Supplier}
+  - {from: Product, relation: sold_by, to: Seller}
+  - {from: Customer, relation: belongs_to, to: CustomerSegment}
+  - {from: Customer, relation: lives_at, to: Address}
+  - {from: Payment, relation: pays_for, to: Order}
+  - {from: Shipment, relation: fulfils, to: Order}
+  - {from: Inventory, relation: of_product, to: Product}
+  - {from: Inventory, relation: held_at, to: Warehouse}
+  - {from: Return, relation: returns, to: OrderLine}
+  - {from: ProductReview, relation: reviews, to: Order}
+  - {from: SalesSummary, relation: summarises, to: OrderLine}

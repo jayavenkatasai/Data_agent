@@ -1,0 +1,109 @@
+# also_correct lists other table sets that can answer the question equally well.
+# Natural-language questions with the tables a correct answer needs and a reference SQL.
+# Retrieval recall is measured offline; execution accuracy runs only when an LLM is configured.
+- id: q01
+  question: What was total revenue in 2024?
+  source: acme
+  gold_tables: [dw_fct_sales]
+  also_correct: [[rpt_monthly_rev]]
+  gold_sql: SELECT ROUND(SUM(net_amt), 2) FROM dw_fct_sales WHERE ord_dt >= '2024-01-01' AND ord_dt < '2025-01-01'
+- id: q02
+  question: Which 5 products had the highest net sales?
+  source: acme
+  gold_tables: [dw_fct_sales, prod]
+  gold_sql: >
+    SELECT p.prod_nm, ROUND(SUM(f.net_amt), 2) AS net FROM dw_fct_sales f JOIN prod p ON p.prod_id = f.prod_id
+    GROUP BY p.prod_nm ORDER BY net DESC LIMIT 5
+- id: q03
+  question: How many customers are in each customer segment?
+  source: acme
+  gold_tables: [cust_mstr, cust_seg]
+  gold_sql: >
+    SELECT s.seg_nm, COUNT(*) FROM cust_mstr c JOIN cust_seg s ON s.seg_cd = c.seg_cd GROUP BY s.seg_nm
+- id: q04
+  question: What is the total refund amount by return reason?
+  source: acme
+  gold_tables: [rtn]
+  gold_sql: SELECT rsn_cd, ROUND(SUM(rfnd_amt), 2) FROM rtn GROUP BY rsn_cd
+- id: q05
+  question: Average delivery time in days by carrier
+  source: acme
+  gold_tables: [shpmt]
+  gold_sql: >
+    SELECT carrier_nm, ROUND(AVG(julianday(dlvry_dt) - julianday(shp_dt)), 2) FROM shpmt
+    WHERE dlvry_dt IS NOT NULL GROUP BY carrier_nm
+- id: q06
+  question: Monthly revenue trend
+  source: acme
+  gold_tables: [rpt_monthly_rev]
+  also_correct: [[dw_fct_sales]]
+  gold_sql: SELECT rpt_mo, tot_net_amt FROM rpt_monthly_rev ORDER BY rpt_mo
+- id: q07
+  question: Which employees handled the most orders?
+  source: acme
+  gold_tables: [sls_ord_hdr, emp]
+  gold_sql: >
+    SELECT e.emp_id, e.fst_nm, e.lst_nm, COUNT(*) AS n FROM sls_ord_hdr h JOIN emp e ON e.emp_id = h.emp_id
+    GROUP BY e.emp_id, e.fst_nm, e.lst_nm ORDER BY n DESC LIMIT 5
+- id: q08
+  question: Revenue by product category
+  source: acme
+  gold_tables: [dw_fct_sales, prod, prod_cat]
+  gold_sql: >
+    SELECT c.cat_nm, ROUND(SUM(f.net_amt), 2) FROM dw_fct_sales f JOIN prod p ON p.prod_id = f.prod_id
+    JOIN prod_cat c ON c.cat_id = p.cat_id GROUP BY c.cat_nm
+- id: q09
+  question: Which warehouses have the most stock on hand?
+  source: acme
+  gold_tables: [inv_stk, whse]
+  gold_sql: >
+    SELECT w.wh_nm, SUM(i.qty_on_hnd) AS stock FROM inv_stk i JOIN whse w ON w.wh_id = i.wh_id
+    GROUP BY w.wh_nm ORDER BY stock DESC
+- id: q10
+  question: How much was paid by each payment method?
+  source: acme
+  gold_tables: [pmt]
+  gold_sql: SELECT pmt_mthd_cd, ROUND(SUM(pmt_amt), 2) FROM pmt GROUP BY pmt_mthd_cd
+- id: q11
+  question: Number of orders per sales channel
+  source: acme
+  gold_tables: [sls_ord_hdr]
+  gold_sql: SELECT chnl_cd, COUNT(*) FROM sls_ord_hdr GROUP BY chnl_cd
+- id: q12
+  question: Net sales by customer city
+  source: acme
+  gold_tables: [dw_fct_sales, dw_dim_cust]
+  gold_sql: >
+    SELECT d.city_nm, ROUND(SUM(f.net_amt), 2) FROM dw_fct_sales f JOIN dw_dim_cust d ON d.cust_id = f.cust_id
+    GROUP BY d.city_nm
+- id: m01
+  question: What is the average review score?
+  source: marketplace
+  gold_tables: [reviews]
+  gold_sql: SELECT ROUND(AVG(score), 3) FROM reviews
+- id: m02
+  question: Total freight charged per seller state
+  source: marketplace
+  gold_tables: [order_items, listings, sellers]
+  gold_sql: >
+    SELECT s.seller_state, ROUND(SUM(i.freight_value), 2) FROM order_items i
+    JOIN listings l ON l.listing_id = i.listing_id JOIN sellers s ON s.seller_id = l.seller_id
+    GROUP BY s.seller_state
+- id: m03
+  question: How many orders did buyers from each city place?
+  source: marketplace
+  gold_tables: [orders, buyers]
+  gold_sql: >
+    SELECT b.buyer_city, COUNT(*) FROM orders o JOIN buyers b ON b.buyer_uid = o.buyer_uid GROUP BY b.buyer_city
+- id: m04
+  question: Number of canceled orders
+  source: marketplace
+  gold_tables: [orders]
+  gold_sql: SELECT COUNT(*) FROM orders WHERE status = 'canceled'
+- id: m05
+  question: Which listing categories bring the most sales?
+  source: marketplace
+  gold_tables: [order_items, listings]
+  gold_sql: >
+    SELECT l.category, ROUND(SUM(i.price), 2) AS sales FROM order_items i
+    JOIN listings l ON l.listing_id = i.listing_id GROUP BY l.category ORDER BY sales DESC

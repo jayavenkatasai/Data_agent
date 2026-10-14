@@ -1,0 +1,79 @@
+name: nutrition
+version: 1.0.0
+description: >
+  Personalised nutrition and supplements: members, their health goals and intake assessments, subscription
+  plans, supplement products and their ingredient doses, orders, shipments, reviews and practitioners.
+  Ships safety rules (NIH tolerable upper intake levels, interactions, contraindications) and metric definitions.
+ontology: ontology.yaml
+glossary: glossary.csv
+metrics: metrics.yaml
+rules: rules.yaml
+# Abbreviations used in this industry's legacy column names. They extend the core table (which knows cust, ord,
+# prc, ...) and override it where this domain reads a token differently.
+abbreviations:
+  mbr: member
+  sub: subscription
+  pln: plan
+  ingr: ingredient
+  hlth: health
+  assmt: assessment
+  rvw: review
+  pract: practitioner
+  srv: serving
+  dse: dose
+  dv: daily value
+  ul: upper limit
+  unt: unit
+  strt: start
+  cncl: cancel
+  nxt: next
+  cyc: cycle
+  bill: billing
+  stat: status
+  dlv: delivery
+  carr: carrier
+  cred: credential
+  spec: specialty
+  recmd: recommend
+  cmt: comment
+  txt: text
+  ttl: title
+  scr: score
+  preg: pregnant
+  med: medication
+  slp: sleep
+  strs: stress
+  hrs: hours
+  frm: form
+  brnd: brand
+  typ: type
+  tot: total
+  cur: currency
+  prio: priority
+  sel: selected
+  src: source
+  prim: primary
+  cmpl: completed
+  ht: height
+  wt: weight
+  lvl: level
+  actvty: activity
+  mrr: monthly recurring revenue
+  shp: shipment
+# Public data sources the reference knowledge in this pack is taken from.
+references:
+  - name: NIH Office of Dietary Supplements, health professional fact sheets
+    url: https://ods.od.nih.gov/factsheets/list-all/
+    used_for: daily values, tolerable upper intake levels, interactions (rules.yaml, NutrientReference)
+  - name: NIH ODS Dietary Reference Intakes tables
+    url: https://ods.od.nih.gov/HealthInformation/nutrientrecommendations.aspx
+    used_for: RDA and UL values by life stage
+  - name: USDA FoodData Central
+    url: https://fdc.nal.usda.gov/
+    used_for: nutrient composition reference for ingredients
+  - name: EFSA Dietary Reference Values
+    url: https://www.efsa.europa.eu/en/topics/topic/dietary-reference-values
+    used_for: European reference values where they differ from the US ones
+  - name: NIH National Center for Complementary and Integrative Health, St. John's wort
+    url: https://www.nccih.nih.gov/health/st-johns-wort-and-depression-in-depth
+    used_for: botanical interaction rules

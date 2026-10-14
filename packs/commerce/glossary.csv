@@ -1,0 +1,14 @@
+term,definition,concept
+Revenue,Net sales after discounts; the default meaning of sales or revenue in reports,OrderLine.net_amount
+Net sales,Gross sales minus discounts,OrderLine.net_amount
+Gross sales,Quantity times unit price before any discount,OrderLine.gross_amount
+Gross margin,Net sales minus cost of goods sold,OrderLine.margin_amount
+Average order value,Total net sales divided by number of orders,Order
+Units sold,Total quantity across order lines,OrderLine.quantity
+Return rate,Returned order lines divided by all order lines,Return
+Refunds,Money given back to customers for returns,Return.refund_amount
+Fulfilment time,Days between ship date and delivery date,Shipment.delivery_date
+Active product,A product that is currently offered for sale,Product.is_active
+Customer segment,Marketing grouping of customers,CustomerSegment
+Freight,Shipping charges billed per item,OrderLine.freight_amount
+Review score,Customer rating from 1 (worst) to 5 (best),ProductReview.score

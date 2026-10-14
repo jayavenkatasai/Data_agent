@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js"></script>
+<style>
+  /* Data catalog: every table and column with what enrichment wrote about it, editable by people. */
+  .layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+  .side { position: sticky; top: 64px; max-height: calc(100vh - 80px); display: flex; flex-direction: column; min-width: 0; }
+  .side .tools { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; }
+  .side .tools select, .side .tools input { width: 100%; padding: 8px 11px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); color: var(--ink); font-size: 14px; }
+  .side .tools select:focus, .side .tools input:focus { outline: none; border-color: var(--bar); box-shadow: 0 0 0 3px var(--ring); }
+  .tlist { overflow: auto; min-height: 0; margin: 0; padding: 6px 0 0; list-style: none; border-top: 1px solid var(--line); display: grid; gap: 2px; }
+  .tlist li { border-bottom: 1px solid var(--line); }
+  .tlist li { border-bottom: 0; }
+  .tlist button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 9px 10px; border-radius: 10px; cursor: pointer; color: var(--ink); font: inherit; }
+  .tlist button:hover { background: var(--card-2); }
+  .tlist button[aria-current="true"] { background: var(--c-asset-soft); }
+  .tlist .n { font-family: var(--mono); font-size: 12.5px; display: inline-flex; align-items: center; gap: 7px; }
+  .tlist .b { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tlist .c { float: right; font-size: 11px; color: var(--muted); }
+  .summary { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 13.5px; color: var(--muted); margin: 0; }
+  .summary span { display: inline-flex; align-items: center; gap: 7px; }
+  .summary b { color: var(--ink); font-family: var(--display); font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+  .thead { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; }
+  .thead h2 { margin: 0; font-family: var(--mono); font-size: 19px; font-weight: 500; letter-spacing: -.01em; }
+  .meta { font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0 12px; }
+  .desc { display: grid; gap: 8px; margin-bottom: 14px; }
+  .desc label { display: grid; gap: 6px; font-size: 13.5px; font-weight: 500; }
+  .desc input, .desc textarea, .cols input, .cols textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 14px; }
+  .cols input, .cols textarea { border-color: transparent; background: transparent; padding: 6px 8px; }
+  .cols input:hover, .cols textarea:hover { border-color: var(--line); background: var(--card-2); }
+  .desc input:focus, .desc textarea:focus, .cols input:focus, .cols textarea:focus { outline: none; border-color: var(--bar); background: var(--card); box-shadow: 0 0 0 3px var(--ring); }
+  .desc textarea { min-height: 56px; resize: vertical; }
+  .cols textarea { min-height: 38px; resize: vertical; font-size: 12.5px; }
+  .cols input { font-size: 12.5px; }
+  .row-actions, .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .tblwrap { overflow: auto; }
+  table.cols { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  table.cols th { text-align: left; font-weight: 500; color: var(--muted); padding: 8px 6px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; font-size: 13px; }
+  table.cols td { padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.cols td.mono { color: var(--c-field); }
+  table.cols td.mono { font-family: var(--mono); white-space: nowrap; }
+  table.cols td.wide { min-width: 220px; }
+  table.cols td.prof { font-size: 11.5px; color: var(--muted); max-width: 240px; }
+  .flag { display: inline-block; font-family: var(--sans); font-size: 11.5px; padding: 0 7px; border-radius: 999px; color: var(--muted); background: var(--card-2); border: 1px solid var(--line); margin: 3px 3px 0 0; line-height: 1.6; }
+  .flag.pii { color: var(--bad); background: var(--bad-soft); border-color: transparent; }
+  .flag.key { color: var(--c-asset); background: var(--c-asset-soft); border-color: transparent; }
+  .status { font-size: 12px; font-weight: 500; padding: 1px 9px; border-radius: 999px; color: var(--muted); background: color-mix(in srgb, var(--muted) 12%, transparent); white-space: nowrap; }
+  .status.human { color: var(--good); background: var(--good-soft); }
+  .status.generated { color: var(--c-metric); background: var(--c-metric-soft); }
+  .warn { font-size: 13px; color: var(--warn); background: var(--warn-soft); border-radius: 10px; padding: 8px 12px; margin: 0 0 12px; }
+  .empty { color: var(--muted); font-size: 13.5px; padding: 30px 10px; text-align: center; }
+  .live { font-size: 12.5px; color: var(--muted); margin: 8px 0; }
+  .dirty { outline: 2px solid var(--focus); }
+</style>
+</head>
+<body>
+<main class="kp-main">
+  <div class="kp-page-head"><h1>Data <span class="muted" id="wsLabel"></span></h1>
+    <div class="actions"><button class="btn" id="enrichAll" type="button">Re-describe everything with the model</button></div></div>
+  <p class="help">Every table and column the pipeline found, with the business names and descriptions the model wrote from the schema, sample values and join keys. Correct anything here: a description you save is kept for good and never overwritten by the model; the chat and the agents read these names when they answer.</p>
+  <div class="summary" id="summary"></div>
+  <div class="live" id="live" hidden aria-live="polite"></div>
+  <div class="layout">
+    <aside class="card side">
+      <div class="tools">
+        <select id="source" aria-label="Source"><option value="">All sources</option></select>
+        <input id="filter" type="search" placeholder="Find a table or column" aria-label="Find a table">
+      </div>
+      <ul class="tlist" id="tlist"></ul>
+    </aside>
+    <section class="card" id="detail"><p class="empty">Pick a table on the left.</p></section>
+  </div>
+</main>
+<script>
+(async () => {
+  const { api, esc, toast, fmtDate, poll } = window.KP;
+  const $ = id => document.getElementById(id);
+  const shell = await KP.mountShell({ active: 'data' });
+  const WS = shell.ws;
+  if (!WS) { $('detail').innerHTML = '<p class="empty">You have no workspace yet. <a href="/">Create one</a> first.</p>'; return; }
+  $('wsLabel').textContent = shell.workspace ? shell.workspace.name || WS : WS;
+  const e = encodeURIComponent;
+  let catalog = null, current = null;
+
+  const statusBadge = s => s === 'human' ? '<span class="status human">edited by a person</span>'
+    : s === 'generated' ? '<span class="status generated">model-written</span>' : '<span class="status">not described</span>';
+  const pct = v => (v === null || v === undefined) ? '' : `${Math.round(v * 100)}% empty`;
+  const profile = f => {
+    const p = f.profile || {}, bits = [];
+    if (p.pattern) bits.push(p.pattern);
+    if (p.null_rate !== undefined && p.null_rate !== null) bits.push(pct(p.null_rate));
+    if (p.distinct !== undefined && p.distinct !== null) bits.push(`${p.distinct} distinct`);
+    const samples = (p.top_values || []).slice(0, 4).map(v => String(v));
+    return `${esc(bits.join(' · '))}${samples.length ? `<div>e.g. ${esc(samples.join(', '))}</div>` : ''}`;
+  };
+  const flags = f => `${f.is_primary_key ? '<span class="flag key">key</span>' : ''}${f.sensitivity === 'pii' ? '<span class="flag pii">PII</span>' : ''}${(f.references || []).filter(Boolean).map(r => `<span class="flag">→ ${esc(String(r).split(':').pop())}</span>`).join('')}`;
+
+  async function loadCatalog() {
+    catalog = await api(`/v1/workspaces/${e(WS)}/catalog`);
+    const s = catalog.summary;
+    $('summary').innerHTML = `<span><i class="dot asset"></i><b>${s.tables}</b> tables</span><span><i class="dot field"></i><b>${s.columns}</b> columns</span>
+      <span><i class="dot metric"></i><b>${s.described_columns}</b> described by the model</span><span><i class="dot concept"></i><b>${s.mapped_columns}</b> with a meaning</span><span><i class="dot good"></i><b>${s.human_edits}</b> corrected by people</span>`;
+    const sel = $('source');
+    sel.innerHTML = '<option value="">All sources</option>' + catalog.sources.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
+    renderList();
+  }
+  function renderList() {
+    const src = $('source').value, q = $('filter').value.trim().toLowerCase();
+    const rows = catalog.tables.filter(t => (!src || t.source === src) && (!q || `${t.name} ${t.business_name || ''} ${t.description || ''}`.toLowerCase().includes(q)));
+    $('tlist').innerHTML = rows.length ? rows.map(t => `<li><button type="button" data-urn="${esc(t.urn)}"${current && current.urn === t.urn ? ' aria-current="true"' : ''}>
+      <span class="n"><i class="dot ${t.mapping ? 'asset' : ''}" style="${t.mapping ? '' : 'background:var(--line-strong)'}"></i>${esc(t.qualified_name || t.name)}</span><span class="c">${t.columns} col${t.columns === 1 ? '' : 's'}${t.described < t.columns ? ` · ${t.columns - t.described} undescribed` : ''}</span>
+      <span class="b">${esc(t.business_name || '')}${t.business_name && t.source ? ' · ' : ''}${esc(t.source || '')}</span></button></li>`).join('') : '<li><p class="empty">No tables match.</p></li>';
+  }
+  $('source').addEventListener('change', renderList);
+  $('filter').addEventListener('input', renderList);
+  $('tlist').addEventListener('click', ev => { const b = ev.target.closest('button[data-urn]'); if (b) open(b.dataset.urn); });
+
+  async function open(urn) {
+    $('detail').innerHTML = '<p class="empty">Loading…</p>';
+    try { current = await api(`/v1/workspaces/${e(WS)}/catalog/${e(urn)}`); } catch (err) { $('detail').innerHTML = `<p class="empty">${esc(err.message || 'Could not load the table')}</p>`; return; }
+    renderList(); renderDetail();
+    history.replaceState(null, '', `#${e(urn)}`);
+  }
+  function renderDetail() {
+    const t = current, prov = t.provenance || {};
+    const who = t.description_status === 'human' ? (prov.by ? `by ${esc(prov.by)}` : '') : (prov.model ? `by ${esc(prov.model)}` : '');
+    $('detail').innerHTML = `
+      <div class="thead"><h2>${esc(t.qualified_name || t.name)}</h2>${statusBadge(t.description_status)} <span class="muted">${who}</span></div>
+      <div class="meta"><span>source ${esc(t.source || '')}</span><span>${esc(t.asset_type || 'table')}</span>${t.row_count !== null && t.row_count !== undefined ? `<span>${Number(t.row_count).toLocaleString()} rows</span>` : ''}${t.last_record_at ? `<span>newest record ${esc(fmtDate(t.last_record_at))}</span>` : ''}${t.mapping ? `<span>means ${esc(t.mapping.concept_id)}</span>` : ''}${t.query_count ? `<span>${t.query_count} queries seen</span>` : ''}</div>
+      ${(t.quality_warnings || []).map(w => `<p class="warn">${esc(typeof w === 'string' ? w : (w.message || JSON.stringify(w)))}</p>`).join('')}
+      <form class="desc" id="tform">
+        <label>Business name <input id="tName" value="${esc(t.business_name || '')}" maxlength="200"></label>
+        <label>Description <textarea id="tDesc" maxlength="4000">${esc(t.description || '')}</textarea></label>
+        <div class="row-actions"><button class="btn primary" type="submit">Save table description</button>
+          ${t.description_status === 'human' ? '<button class="btn" type="button" id="tRelease">Let the model rewrite it</button>' : ''}
+          <button class="btn" type="button" id="tEnrich">Re-describe this table with the model</button></div>
+      </form>
+      <h3>Columns <span class="muted">${t.columns} · ${t.described} described · ${t.mapped} mapped</span></h3>
+      <div class="tblwrap"><table class="cols"><thead><tr><th>Column</th><th>Type</th><th>Business name</th><th>Description</th><th>Meaning</th><th>Profile</th><th></th></tr></thead><tbody>
+        ${(t.fields || []).map((f, i) => `<tr data-i="${i}">
+          <td class="mono">${esc(f.name)}<div>${flags(f)}</div></td><td class="mono">${esc(f.data_type || '')}</td>
+          <td class="wide"><input data-f="name" value="${esc(f.business_name || '')}" maxlength="200" aria-label="Business name of ${esc(f.name)}"></td>
+          <td class="wide"><textarea data-f="desc" maxlength="4000" aria-label="Description of ${esc(f.name)}">${esc(f.description || '')}</textarea></td>
+          <td>${f.mapping ? `${esc(f.mapping.concept_id)}${f.mapping.status && f.mapping.status !== 'accepted' ? ` <span class="flag">${esc(f.mapping.status)}</span>` : ''}` : '<span class="muted">—</span>'}</td>
+          <td class="prof">${profile(f)}</td>
+          <td>${statusBadge(f.description_status)}<div class="row-actions"><button class="btn sm" type="button" data-save="${i}" hidden>Save</button>${f.description_status === 'human' ? `<button class="btn sm" type="button" data-release="${i}" title="Let the model rewrite it">Release</button>` : ''}</div></td>
+        </tr>`).join('')}
+      </tbody></table></div>`;
+    $('tform').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      await save(`/v1/workspaces/${e(WS)}/assets/${e(t.urn)}`, { business_name: $('tName').value, description: $('tDesc').value }, 'Table description saved');
+    });
+    const rel = $('tRelease'); if (rel) rel.addEventListener('click', () => save(`/v1/workspaces/${e(WS)}/assets/${e(t.urn)}`, { status: 'generated' }, 'The model may describe this table again on the next enrichment'));
+    $('tEnrich').addEventListener('click', () => enrich(t.urn));
+    const tbody = $('detail').querySelector('tbody');
+    tbody.addEventListener('input', ev => { const tr = ev.target.closest('tr'); if (tr) { tr.querySelector('button[data-save]').hidden = false; ev.target.classList.add('dirty'); } });
+    tbody.addEventListener('click', async ev => {
+      const s = ev.target.closest('button[data-save]'), r = ev.target.closest('button[data-release]');
+      if (s) { const tr = s.closest('tr'), f = t.fields[+s.dataset.save];
+        await save(`/v1/workspaces/${e(WS)}/fields/${e(f.urn)}`, { business_name: tr.querySelector('[data-f="name"]').value, description: tr.querySelector('[data-f="desc"]').value }, `${f.name} saved`); }
+      if (r) { const f = t.fields[+r.dataset.release]; await save(`/v1/workspaces/${e(WS)}/fields/${e(f.urn)}`, { status: 'generated' }, `${f.name} released to the model`); }
+    });
+  }
+  async function save(path, body, okMessage) {
+    try { await api(path, { method: 'PATCH', body }); toast(okMessage, 'ok'); await open(current.urn); await loadCatalog(); }
+    catch (err) { toast(err.message || 'Could not save', 'error'); }
+  }
+  async function enrich(urn) {
+    try {
+      const r = await api(`/v1/workspaces/${e(WS)}/enrich`, { method: 'POST', body: urn ? { urn } : {} });
+      const run = r.run; $('live').hidden = false; $('live').textContent = urn ? 'Describing the table with the model…' : 'Describing every table with the model… this takes a few seconds per table.';
+      await poll(async () => {
+        const st = await api(`/v1/workspaces/${e(WS)}/runs/${e(run.id)}`);
+        $('live').textContent = `${st.status}${st.message ? ' · ' + st.message : ''}${st.stages && st.stages.length ? ' · ' + st.stages.map(s => s.stage).join(', ') : ''}`;
+        return st.status === 'done' || st.status === 'failed' ? st : null;
+      }, 2000);
+      toast(urn ? 'Table described' : 'Workspace described', 'ok');
+      await loadCatalog(); if (current) await open(current.urn);
+    } catch (err) { $('live').hidden = true; toast(err.message || 'Could not start enrichment', 'error'); }
+  }
+  $('enrichAll').addEventListener('click', () => enrich(null));
+
+  await loadCatalog();
+  const wanted = decodeURIComponent(location.hash.slice(1));
+  if (wanted && catalog.tables.some(t => t.urn === wanted)) open(wanted);
+  else if (catalog.tables.length) open(catalog.tables[0].urn);
+})();
+</script>
+</body>
+</html>

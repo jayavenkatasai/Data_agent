@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings · Knowledge Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js"></script>
+<style>
+  /* Settings: profile, password, API keys for integrations, the model status and (for admins) the users. */
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 14px; }
+  dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
+  .newkey { border: 1px solid var(--good); border-radius: 8px; padding: 10px 12px; display: grid; gap: 8px; background: color-mix(in srgb, var(--good) 6%, transparent); }
+  .newkey code { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; user-select: all; }
+  .wsopts { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .tbl select { padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 13px; }
+</style>
+</head>
+<body>
+<main class="page">
+  <h1>Settings</h1>
+  <p class="help" id="status"><span class="spin"></span>Loading…</p>
+  <div id="body" hidden style="display:grid;gap:18px;min-width:0">
+    <section class="card" id="profile"><h2>Profile</h2><dl id="who"></dl></section>
+
+    <section class="card" id="pwCard">
+      <h2>Change password</h2>
+      <form class="form" id="pwForm" novalidate>
+        <div class="row">
+          <div class="f"><label for="pwCur"><span>Current password</span></label><input id="pwCur" type="password" autocomplete="current-password" required></div>
+          <div class="f"><label for="pwNew"><span>New password <span class="hint">at least 8 characters</span></span></label><input id="pwNew" type="password" autocomplete="new-password" required minlength="8"></div>
+          <div class="f"><label for="pwNew2"><span>Repeat new password</span></label><input id="pwNew2" type="password" autocomplete="new-password" required></div>
+        </div>
+        <p class="err" id="pwErr" hidden></p>
+        <div class="acts"><button class="btn primary" id="pwSave" type="submit">Change password</button></div>
+      </form>
+    </section>
+
+    <section class="card" id="keysCard">
+      <div class="head"><h2>API keys for integrations</h2><button class="btn" id="newKeyBtn" type="button" aria-expanded="false" aria-controls="keyForm">New key</button></div>
+      <p class="help">Keys let scripts, notebooks and agents call the API with the <code class="mono">X-API-Key</code> header. A key never outranks you, and the secret is shown once, right after it is created.</p>
+      <div class="newkey" id="newKey" hidden><b>Your new key. Copy it now; it will not be shown again.</b><div class="acts"><code id="newKeyVal"></code><button class="btn sm" id="copyKey" type="button">Copy</button></div></div>
+      <form class="form" id="keyForm" hidden novalidate>
+        <div class="row">
+          <div class="f"><label for="kLabel"><span>Label <span class="req" aria-hidden="true">*</span></span></label><input id="kLabel" required maxlength="200" placeholder="notebook, CI, agent…"></div>
+          <div class="f"><label for="kRole"><span>Role</span></label><select id="kRole"></select></div>
+        </div>
+        <div class="f"><span>Workspaces <span class="hint">leave all unticked to allow every workspace you can see</span></span><div class="wsopts" id="kWs"></div></div>
+        <p class="err" id="kErr" hidden></p>
+        <div class="acts"><button class="btn primary" id="kCreate" type="submit">Create key</button><button class="btn" id="kCancel" type="button">Cancel</button></div>
+      </form>
+      <div id="keys"></div>
+    </section>
+
+    <section class="card" id="browserKey">
+      <h2>Use an API key in this browser</h2>
+      <p class="help">Normally the pages use your sign-in session. If you must act as a key instead (for example a shared steward key), paste it here; it is kept only for this browser tab and sent as <code class="mono">X-API-Key</code> with every request.</p>
+      <form class="form" id="bkForm" novalidate>
+        <div class="row">
+          <div class="f"><label for="bkVal"><span>API key</span></label><span class="pw"><input id="bkVal" type="password" autocomplete="off" spellcheck="false" placeholder="kp-…"><button type="button" id="bkShow" aria-pressed="false">show</button></span></div>
+          <div class="f"><span>&nbsp;</span><div class="acts"><button class="btn primary" id="bkSave" type="submit">Use this key</button><button class="btn" id="bkClear" type="button">Stop using a key</button></div></div>
+        </div>
+        <p class="help" id="bkStatus"></p>
+      </form>
+    </section>
+
+    <section class="card" id="platform">
+      <h2>Model and platform status</h2>
+      <dl id="ready"></dl>
+    </section>
+
+    <section class="card" id="usersCard" hidden>
+      <h2>Users</h2>
+      <p class="help">Everyone with an account on this server. Changing a role takes effect on their next request; a disabled account cannot sign in.</p>
+      <div id="users"></div>
+    </section>
+  </div>
+</main>
+<script>
+(async function () {
+  const $ = id => document.getElementById(id);
+  const { api, esc, fmtDate, toast, badge, confirmDialog } = KP;
+  const ROLES = ['viewer', 'agent', 'analyst', 'steward', 'admin'];
+  const shell = await KP.mountShell({ active: 'settings' });
+  const user = shell.user, isSession = user.kind !== 'api_key';
+  const rank = r => ROLES.indexOf(r);
+
+  $('who').innerHTML = [['Name', user.name || '—'], ['Email', user.email || '—'], ['Role', user.role || '—'], ['Signed in with', isSession ? 'your account' : 'an API key'],
+    ['Workspaces', Array.isArray(user.workspaces)
+      ? (user.workspaces.includes('*') ? 'all' : user.workspaces.join(', ') || 'none yet')
+      : (user.workspaces && Object.keys(user.workspaces).length
+        ? Object.entries(user.workspaces).map(([w, r]) => `${w} (${r})`).join(', ')
+        : (user.role === 'admin' ? 'all (administrator)' : 'none yet'))]]
+    .map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+  $('pwCard').hidden = !isSession; $('keysCard').hidden = !isSession;
+  $('status').hidden = true; $('body').hidden = false;
+
+  // ---- password -------------------------------------------------------------------------------------
+  $('pwForm').addEventListener('submit', async ev => {
+    ev.preventDefault(); const err = $('pwErr'); err.hidden = true;
+    const current = $('pwCur').value, nw = $('pwNew').value;
+    if (nw.length < 8) { err.textContent = 'The new password needs at least 8 characters.'; err.hidden = false; return; }
+    if (nw !== $('pwNew2').value) { err.textContent = 'The two new passwords differ.'; err.hidden = false; return; }
+    // noRedirect: this endpoint answers 401 for a wrong current password, which is not an expired session
+    try { await KP.busy($('pwSave'), () => api('/auth/password', { method: 'POST', body: { current, new: nw }, noRedirect: true }), true); toast('Password changed', 'ok'); $('pwForm').reset(); }
+    catch (e) { err.textContent = (e.status === 401 || e.status === 403) && /^\d{3} |Sign in|not allowed/.test(e.message) ? 'The current password is wrong.' : e.message; err.hidden = false; }
+  });
+
+  // ---- API keys ---------------------------------------------------------------------------------------
+  async function loadKeys() {
+    if (!isSession) return;
+    try {
+      const keys = await api('/auth/api-keys');
+      $('keys').innerHTML = keys.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Label</th><th>Prefix</th><th>Role</th><th>Workspaces</th><th>Created</th><th>Last used</th><th class="acts"></th></tr></thead><tbody>${keys.map(k => `<tr><td class="wrap">${esc(k.label)}</td><td class="mono">${esc(k.prefix || '')}…</td><td>${badge(k.role, k.role)}</td><td class="wrap mono">${esc((k.workspaces || []).length ? k.workspaces.join(', ') : 'all')}</td><td>${esc(fmtDate(k.created_at))}</td><td>${esc(fmtDate(k.last_used_at))}</td><td class="acts"><button class="btn sm danger" type="button" data-revoke="${esc(k.id)}" data-label="${esc(k.label)}">Revoke</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="help">No keys yet.</p>';
+    } catch (e) { $('keys').innerHTML = `<p class="err">Could not load your keys: ${esc(e.message)}</p>`; }
+  }
+  $('keys').addEventListener('click', async ev => {
+    const b = ev.target.closest('button[data-revoke]'); if (!b) return;
+    if (!(await confirmDialog(`Revoke the key "${b.dataset.label}"? Anything still using it stops working.`, { okLabel: 'Revoke', danger: true }))) return;
+    try { await KP.busy(b, () => api(`/auth/api-keys/${encodeURIComponent(b.dataset.revoke)}`, { method: 'DELETE' })); toast('Key revoked', 'ok'); loadKeys(); } catch { /* toast shown */ }
+  });
+  function openKeyForm(open) {
+    $('keyForm').hidden = !open; $('newKeyBtn').setAttribute('aria-expanded', String(open));
+    if (!open) return;
+    const mine = rank(user.role), allowed = ROLES.filter(r => mine < 0 || rank(r) <= mine);
+    $('kRole').innerHTML = (allowed.length ? allowed : ROLES).map(r => `<option value="${r}"${r === (allowed.includes('analyst') ? 'analyst' : allowed[allowed.length - 1]) ? ' selected' : ''}>${r}</option>`).join('');
+    $('kWs').innerHTML = shell.workspaces.length ? shell.workspaces.map(w => `<label class="check"><input type="checkbox" value="${esc(w.id)}"> ${esc(w.name || w.id)}</label>`).join('') : '<span class="help">You have no workspaces yet.</span>';
+    $('kLabel').focus();
+  }
+  $('newKeyBtn').addEventListener('click', () => openKeyForm($('keyForm').hidden));
+  $('kCancel').addEventListener('click', () => openKeyForm(false));
+  $('keyForm').addEventListener('submit', async ev => {
+    ev.preventDefault(); const err = $('kErr'); err.hidden = true;
+    const label = $('kLabel').value.trim(); if (!label) { err.textContent = 'Give the key a label so you recognise it later.'; err.hidden = false; return; }
+    const workspaces = [...$('kWs').querySelectorAll('input:checked')].map(i => i.value);
+    try {
+      const r = await KP.busy($('kCreate'), () => api('/auth/api-keys', { method: 'POST', body: { label, role: $('kRole').value, workspaces } }), true);
+      // the secret is whichever of {key, api_key} is the string; the other one is the record
+      const secret = typeof r.key === 'string' ? r.key : (typeof r.api_key === 'string' ? r.api_key : '');
+      $('newKeyVal').textContent = secret; $('newKey').hidden = !secret; if (!secret) toast('Key created, but the server did not return the secret', 'error');
+      $('keyForm').reset(); openKeyForm(false); loadKeys(); if (secret) $('copyKey').focus();
+    } catch (e) { err.textContent = e.message; err.hidden = false; }
+  });
+  $('copyKey').addEventListener('click', async () => {
+    const v = $('newKeyVal').textContent;
+    try { await navigator.clipboard.writeText(v); toast('Copied', 'ok'); }
+    catch { const r = document.createRange(); r.selectNodeContents($('newKeyVal')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast('Select the key and copy it with Ctrl+C', 'info'); }
+  });
+
+  // ---- a key for this browser ----------------------------------------------------------------------------
+  const bkStatus = () => { const k = KP.key(); $('bkStatus').textContent = k ? `A key starting with "${k.slice(0, 6)}" is in use for this tab.` : 'No key in use; requests use your session.'; };
+  $('bkVal').value = KP.key(); bkStatus();
+  $('bkShow').addEventListener('click', () => { const i = $('bkVal'), show = i.type === 'password'; i.type = show ? 'text' : 'password'; $('bkShow').textContent = show ? 'hide' : 'show'; $('bkShow').setAttribute('aria-pressed', String(show)); });
+  $('bkForm').addEventListener('submit', ev => { ev.preventDefault(); const v = $('bkVal').value.trim(); if (!v) { toast('Paste a key first', 'error'); return; } KP.setKey(v); bkStatus(); toast('This tab now sends the key', 'ok'); });
+  $('bkClear').addEventListener('click', () => { KP.setKey(''); $('bkVal').value = ''; bkStatus(); toast('Back to your session', 'ok'); });
+
+  // ---- platform status ------------------------------------------------------------------------------------
+  api('/readyz').then(d => {
+    const on = d.llm_provider && d.llm_provider !== 'offline';
+    const rows = [['Platform', badge(d.status === 'ready' ? 'done' : 'warn', d.status || 'unknown')],
+      ['Model', on ? `${esc(d.llm || '')} <span class="help">via ${esc(d.llm_provider)}</span>` : '<span class="help">none configured: metric questions only, no drafting (set KP_LLM_MODEL)</span>'],
+      ['Embedder', esc(d.embedder || '—')]];
+    if (d.llm_last_error) rows.push(['Last model error', `<span class="err">${esc(d.llm_last_error)}</span>`]);
+    $('ready').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  }).catch(e => { $('ready').innerHTML = `<dt>Platform</dt><dd class="err">${esc(e.message)}</dd>`; });
+
+  // ---- users (admins) -----------------------------------------------------------------------------------
+  async function loadUsers() {
+    if (user.role !== 'admin') return;
+    $('usersCard').hidden = false;
+    try {
+      const users = await api('/auth/users');
+      const roles = [...new Set([...ROLES, ...users.map(u => u.role).filter(Boolean)])];
+      $('users').innerHTML = `<div class="tblwrap"><table class="tbl"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Created</th><th>Last sign-in</th><th>Status</th><th class="acts"></th></tr></thead><tbody>${users.map(u => { const me = u.id === user.id; return `<tr${u.disabled ? ' style="opacity:.65"' : ''}><td class="wrap">${esc(u.name || '')}${me ? ' <span class="help">(you)</span>' : ''}</td><td class="wrap">${esc(u.email || '')}</td>
+        <td>${me ? badge(u.role, u.role) : `<select aria-label="Role of ${esc(u.email || u.name || '')}" data-role="${esc(u.id)}">${roles.map(r => `<option value="${esc(r)}"${r === u.role ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select>`}</td>
+        <td>${esc(fmtDate(u.created_at))}</td><td>${esc(fmtDate(u.last_login_at))}</td><td>${badge(u.disabled ? 'failed' : 'done', u.disabled ? 'disabled' : 'active')}</td>
+        <td class="acts">${me ? '' : `<button class="btn sm${u.disabled ? '' : ' danger'}" type="button" data-toggle="${esc(u.id)}" data-disabled="${u.disabled ? '1' : '0'}" data-email="${esc(u.email || '')}">${u.disabled ? 'Enable' : 'Disable'}</button>`}</td></tr>`; }).join('')}</tbody></table></div>`;
+    } catch (e) { $('users').innerHTML = `<p class="err">Could not load the users: ${esc(e.message)}</p>`; }
+  }
+  $('users').addEventListener('change', async ev => {
+    const s = ev.target.closest('select[data-role]'); if (!s) return;
+    const before = [...s.options].find(o => o.defaultSelected); s.disabled = true;
+    try { await api(`/auth/users/${encodeURIComponent(s.dataset.role)}`, { method: 'PATCH', body: { role: s.value } }); toast('Role changed', 'ok'); loadUsers(); }
+    catch (e) { toast(e.message, 'error'); if (before) s.value = before.value; s.disabled = false; }
+  });
+  $('users').addEventListener('click', async ev => {
+    const b = ev.target.closest('button[data-toggle]'); if (!b) return;
+    const disable = b.dataset.disabled !== '1';
+    if (disable && !(await confirmDialog(`Disable ${b.dataset.email}? They are signed out and cannot sign in until enabled again.`, { okLabel: 'Disable', danger: true }))) return;
+    try { await KP.busy(b, () => api(`/auth/users/${encodeURIComponent(b.dataset.toggle)}`, { method: 'PATCH', body: { disabled: disable } })); toast(disable ? 'Account disabled' : 'Account enabled', 'ok'); loadUsers(); } catch { /* toast shown */ }
+  });
+
+  loadKeys(); loadUsers();
+})().catch(err => { document.getElementById('status').innerHTML = `<span class="err">${KP.esc(err.message || String(err))}</span>`; });
+</script>
+</body>
+</html>

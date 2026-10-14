@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workspaces · Knowledge Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js"></script>
+<style>
+  /* Home: a greeting, then one card per workspace showing what is inside it (tables, columns, metrics in their
+     colours), its state and a direct way to ask it something. The three-step story only when there is nothing yet. */
+  .hello { display: grid; gap: 6px; }
+  .hello h1 { font-size: clamp(30px, 4vw, 40px); }
+  .hello .lead { font-size: 16.5px; }
+  .wscards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; }
+  .wscard { position: relative; display: grid; gap: 16px; padding: 22px 24px 18px; }
+  .wscard .top { display: flex; gap: 10px; align-items: flex-start; }
+  .wscard .top > div { flex: 1; min-width: 0; display: grid; gap: 4px; }
+  .wscard h2 { font-size: 21px; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }
+  .wscard h2 a { color: inherit; text-decoration: none; }
+  .wscard h2 a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }  /* the whole card opens the workspace */
+  .wscard .id { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .wscard .inside { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; padding: 0; list-style: none; }
+  .wscard .inside li { display: grid; gap: 0; }
+  .wscard .inside b { font-family: var(--display); font-size: 26px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .wscard .inside span { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+  .wscard .inside.loading b { color: var(--line-strong); }
+  .wscard .foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding-top: 14px; border-top: 1px solid var(--line); }
+  .wscard .foot .state { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: 13px; color: var(--muted); flex: 1 1 auto; min-width: 0; }
+  .wscard .foot .btn { position: relative; z-index: 1; }
+  .newcard { border-style: dashed; border-color: var(--line-strong); background: transparent; place-content: center; justify-items: center; text-align: center; min-height: 200px; cursor: pointer; color: var(--muted); }
+  .newcard:hover { border-color: var(--bar); color: var(--bar); background: var(--card); }
+  .newcard b { font-family: var(--display); font-size: 18px; font-weight: 600; color: var(--ink); }
+  .newcard svg { width: 30px; height: 30px; }
+  .steps3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 22px; }
+  .steps3 div { display: grid; gap: 6px; align-content: start; }
+  .steps3 .n { width: 30px; height: 30px; border-radius: 50%; background: var(--accent-soft); color: var(--bar); display: grid; place-items: center; font-family: var(--display); font-weight: 650; }
+  .steps3 b { font-size: 16px; }
+  .steps3 p { margin: 0; color: var(--muted); font-size: 14.5px; }
+  #newForm .row { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); align-items: end; }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="head"><div class="hello"><h1 id="hello">Your workspaces</h1><p class="lead" id="helloLead">Each workspace holds a set of connected databases and what the platform has learned about them.</p></div>
+    <button class="btn primary" id="newBtn" type="button" aria-expanded="false" aria-controls="newCard">New workspace</button></div>
+  <section class="card" id="newCard" hidden>
+    <h2>New workspace</h2>
+    <p class="help">A workspace holds one set of connected databases and the knowledge drafted from them. You become its owner.</p>
+    <form class="form" id="newForm" novalidate>
+      <div class="row">
+        <label class="f"><span>Name <span class="req" aria-hidden="true">*</span></span><input id="nName" required maxlength="80" placeholder="Sales analytics" autocomplete="off"></label>
+        <label class="f"><span>Id <span class="hint">letters, digits and dashes; used in links</span></span><input id="nId" class="mono" required pattern="[a-z0-9][a-z0-9-]{1,40}" maxlength="41" placeholder="sales-analytics" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <p class="err" id="nErr" hidden></p>
+      <div class="acts"><button class="btn primary" id="nSave" type="submit">Create workspace</button><button class="btn" id="nCancel" type="button">Cancel</button></div>
+    </form>
+  </section>
+  <p class="help" id="status"><span class="spin"></span>Loading your workspaces…</p>
+  <section class="wscards" id="cards"></section>
+  <section class="card" id="empty" hidden>
+    <h2>Three steps from a database to answers</h2>
+    <div class="steps3">
+      <div><span class="n">1</span><b>Connect a database</b><p>Create a workspace and add a source: Postgres, MySQL, SQLite, DuckDB, files. Credentials are stored encrypted and never shown again.</p></div>
+      <div><span class="n">2</span><b>Set up knowledge</b><p>The platform reads the schema and profiles the data, then drafts the entities, metrics and glossary. You review what it was not sure about.</p></div>
+      <div><span class="n">3</span><b>Ask questions</b><p>Ask in plain words. Answers come back as a story, a chart and the rows, with the exact SQL and the columns it used.</p></div>
+    </div>
+    <div class="acts"><button class="btn primary" id="emptyNew" type="button">Create your first workspace</button></div>
+  </section>
+</main>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const { api, esc, fmtDate, toast, badge } = KP;
+  let idTouched = false;
+  const slug = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z0-9]+/, '').slice(0, 41);
+  const SLUG = /^[a-z0-9][a-z0-9-]{1,40}$/;
+
+  function openNew(open) {
+    $('newCard').hidden = !open; $('newBtn').setAttribute('aria-expanded', String(open));
+    if (open) $('nName').focus();
+  }
+  $('newBtn').addEventListener('click', () => openNew($('newCard').hidden));
+  $('emptyNew').addEventListener('click', () => openNew(true));
+  $('nCancel').addEventListener('click', () => { openNew(false); $('newForm').reset(); idTouched = false; $('nErr').hidden = true; });
+  $('nName').addEventListener('input', () => { if (!idTouched) $('nId').value = slug($('nName').value); });
+  $('nId').addEventListener('input', () => { idTouched = $('nId').value !== ''; });
+  $('newForm').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const name = $('nName').value.trim(), id = $('nId').value.trim();
+    const err = $('nErr'); err.hidden = true;
+    if (!name) { err.textContent = 'Give the workspace a name.'; err.hidden = false; $('nName').focus(); return; }
+    if (!SLUG.test(id)) { err.textContent = 'The id must be 2 to 41 characters: lowercase letters, digits and dashes, starting with a letter or digit.'; err.hidden = false; $('nId').focus(); return; }
+    const btn = $('nSave');
+    try {
+      await KP.busy(btn, () => api('/v1/workspaces', { method: 'POST', body: { id, name } }), true);
+      KP.local.set('kp-ws', id);
+      location.href = '/workspaces/' + encodeURIComponent(id);
+    } catch (e) { err.textContent = e.status === 409 ? `A workspace with the id "${id}" already exists. Pick another id.` : e.message; err.hidden = false; }
+  });
+
+  function card(w) {
+    const run = w.last_run || null;
+    const sources = Array.isArray(w.sources) ? w.sources.length : (w.sources || 0);
+    const pending = w.pending_reviews || 0;
+    const id = encodeURIComponent(w.id);
+    const state = run
+      ? `${badge(run.status, run.status === 'done' ? 'up to date' : run.status === 'failed' ? 'last run failed' : run.status)}<span>updated ${esc(fmtDate(run.finished_at || run.started_at))}</span>`
+      : `<span class="badge">not run yet</span><span>created ${esc(fmtDate(w.created_at))}</span>`;
+    return `<article class="card wscard link" data-ws="${esc(w.id)}">
+      <div class="top"><div><h2><a href="/workspaces/${id}">${esc(w.name || w.id)}</a></h2><span class="id">${esc(w.id)}</span></div>${badge(w.role || 'member', w.role || 'member')}</div>
+      <ul class="inside loading" aria-label="What is inside">
+        <li><b>${sources}</b><span><i class="dot source"></i>${sources === 1 ? 'source' : 'sources'}</span></li>
+        <li><b data-k="tables">–</b><span><i class="dot asset"></i>tables</span></li>
+        <li><b data-k="columns">–</b><span><i class="dot field"></i>columns</span></li>
+        <li><b data-k="metrics">–</b><span><i class="dot metric"></i>metrics</span></li>
+        ${pending ? `<li><b>${pending}</b><span><i class="dot warn"></i>to review</span></li>` : ''}
+      </ul>
+      <div class="foot"><span class="state">${state}</span>
+        <a class="btn sm" href="/chat?ws=${id}">Ask a question</a></div>
+    </article>`;
+  }
+  // what each workspace holds comes from its overview; filled in after the cards are on screen
+  async function fillInside(w) {
+    const el = document.querySelector(`.wscard[data-ws="${CSS.escape(w.id)}"] .inside`); if (!el) return;
+    try {
+      const ov = await api(`/v1/workspaces/${encodeURIComponent(w.id)}/overview`);
+      const g = (ov.stats && ov.stats.graph) || {}, k = ov.knowledge || {};
+      const num = v => (Array.isArray(v) ? v.length : Number(v) || 0).toLocaleString();
+      el.querySelector('[data-k="tables"]').textContent = num(g.Asset);
+      el.querySelector('[data-k="columns"]').textContent = num(g.Field);
+      el.querySelector('[data-k="metrics"]').textContent = num(k.metrics);
+      el.classList.remove('loading');
+    } catch { el.querySelectorAll('b[data-k]').forEach(b => { b.textContent = '?'; }); }
+  }
+  function greet(user, count) {
+    const h = new Date().getHours();
+    const part = h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+    const first = String(user.name || '').trim().split(/\s+/)[0];
+    $('hello').textContent = first ? `${part}, ${first}` : part;
+    $('helloLead').textContent = count
+      ? `${count === 1 ? 'One workspace is' : count + ' workspaces are'} ready. Open one to see what it holds, or ask it a question straight away.`
+      : 'Start by creating a workspace for a database you want answers from.';
+  }
+  async function load() {
+    const shell = await KP.mountShell({ active: 'home', ws: '' });
+    const list = shell.workspaces;
+    if (shell.workspacesError) throw shell.workspacesError;
+    $('status').hidden = true;
+    greet(shell.user || {}, list.length);
+    if (!list.length) { $('empty').hidden = false; return; }
+    $('cards').innerHTML = list.map(card).join('')
+      + `<button class="card newcard" type="button" id="newTile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><b>New workspace</b><span>Connect another database</span></button>`;
+    $('newTile').addEventListener('click', () => { openNew(true); $('newCard').scrollIntoView({ block: 'nearest' }); });
+    list.forEach(fillInside);
+  }
+  load().catch(e => { $('status').innerHTML = `<span class="err">Could not load your workspaces: ${esc(e.message)}</span>`; });
+})();
+</script>
+</body>
+</html>

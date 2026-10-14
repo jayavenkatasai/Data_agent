@@ -1,0 +1,6 @@
+source,from_asset,from_field,to_asset,to_field
+marketplace,listings,seller_id,sellers,seller_id
+marketplace,orders,buyer_uid,buyers,buyer_uid
+marketplace,order_items,order_ref,orders,order_ref
+marketplace,order_items,listing_id,listings,listing_id
+marketplace,reviews,order_ref,orders,order_ref

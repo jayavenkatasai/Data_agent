@@ -1,0 +1,70 @@
+# The semantic layer: each metric is defined once as a formula over concepts. Concept references in braces are
+# resolved to physical columns per source through the mappings, so every agent computes the metric the same way.
+# Literal values inside filters are hints; a source may encode them differently.
+metrics:
+  - id: revenue
+    name: Revenue
+    description: Net sales after discounts. Cancelled orders are excluded; freight is not revenue.
+    synonyms: [net sales, sales, net revenue, turnover, total sales]
+    entity: OrderLine
+    expression: "SUM({OrderLine.net_amount})"
+    dimensions: [Order.order_date, ProductCategory.category_name, Customer.segment, Order.channel]
+    unit: currency
+  - id: gross_sales
+    name: Gross sales
+    description: Quantity times unit price before any discount.
+    synonyms: [gross revenue]
+    entity: OrderLine
+    expression: "SUM({OrderLine.gross_amount})"
+    unit: currency
+  - id: gross_margin
+    name: Gross margin
+    description: Net sales minus the cost of goods sold.
+    synonyms: [margin, profit]
+    entity: OrderLine
+    expression: "SUM({OrderLine.margin_amount})"
+    unit: currency
+  - id: units_sold
+    name: Units sold
+    description: Total quantity across order lines.
+    synonyms: [units, quantity sold, volume]
+    entity: OrderLine
+    expression: "SUM({OrderLine.quantity})"
+    unit: count
+  - id: order_count
+    name: Order count
+    description: Number of distinct orders.
+    synonyms: [orders, number of orders]
+    entity: Order
+    expression: "COUNT(DISTINCT {Order.order_id})"
+    dimensions: [Order.order_date, Order.channel, Customer.segment]
+    unit: count
+  - id: average_order_value
+    name: Average order value
+    description: Total net sales divided by the number of distinct orders in the same period.
+    synonyms: [AOV, basket size, average basket]
+    entity: OrderLine
+    expression: "SUM({OrderLine.net_amount}) / COUNT(DISTINCT {Order.order_id})"
+    unit: currency
+  - id: refunds
+    name: Refunds
+    description: Money given back to customers for returns.
+    synonyms: [refund amount, money refunded]
+    entity: Return
+    expression: "SUM({Return.refund_amount})"
+    dimensions: [Return.reason]
+    unit: currency
+  - id: return_rate
+    name: Return rate
+    description: Returned order lines divided by all order lines.
+    synonyms: [returns rate, share of returns]
+    entity: OrderLine
+    expression: "COUNT(DISTINCT {Return.return_id}) * 1.0 / COUNT(DISTINCT {OrderLine.line_id})"
+    unit: ratio
+  - id: average_review_score
+    name: Average review score
+    description: Mean customer rating from 1 (worst) to 5 (best).
+    synonyms: [average rating, mean score, customer satisfaction]
+    entity: ProductReview
+    expression: "AVG({ProductReview.score})"
+    unit: score

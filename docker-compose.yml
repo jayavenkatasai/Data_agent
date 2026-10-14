@@ -1,0 +1,126 @@
+# Production-like stack on one machine. Start: docker compose up -d --build
+# Then:  docker compose run --rm pipeline   (ingest + enrich + map the demo workspace)
+# Local open-source model: docker compose --profile ollama up -d, then docker compose exec ollama ollama pull llama3.1
+x-kp-env: &kp-env
+  KP_BUS_BACKEND: kafka
+  KP_KAFKA_BOOTSTRAP: redpanda:9092
+  KP_GRAPH_BACKEND: gremlin
+  KP_GREMLIN_URL: ws://janusgraph:8182/gremlin
+  KP_SEARCH_BACKEND: opensearch
+  KP_OPENSEARCH_URL: http://opensearch:9200
+  KP_OPS_DB_URL: postgresql+psycopg://kp:${POSTGRES_PASSWORD:-kp-local-only}@postgres:5432/kp
+  # LLM (see .env.example). From inside the stack a local Ollama is KP_LLM_MODEL=ollama/llama3.1 with
+  # KP_LLM_API_BASE=http://ollama:11434 (the compose service) or http://host.docker.internal:11434 (on the host).
+  KP_LLM_MODEL: ${KP_LLM_MODEL:-}
+  KP_LLM_PROVIDER: ${KP_LLM_PROVIDER:-auto}
+  KP_LLM_API_BASE: ${KP_LLM_API_BASE:-}
+  KP_LLM_API_KEY: ${KP_LLM_API_KEY:-}
+  KP_LLM_TIMEOUT_S: ${KP_LLM_TIMEOUT_S:-60}
+  KP_EMBED_MODEL: ${KP_EMBED_MODEL:-}
+  KP_EMBED_PROVIDER: ${KP_EMBED_PROVIDER:-auto}
+  KP_EMBED_API_BASE: ${KP_EMBED_API_BASE:-}
+  KP_EMBED_API_KEY: ${KP_EMBED_API_KEY:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  KP_API_KEYS_FILE: ${KP_API_KEYS_FILE:-}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: kp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kp-local-only}
+      POSTGRES_DB: kp
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U kp"], interval: 5s, retries: 20}
+
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    command: >
+      redpanda start --overprovisioned --smp 1 --memory 1G --reserve-memory 0M --node-id 0 --check=false
+      --kafka-addr PLAINTEXT://0.0.0.0:9092 --advertise-kafka-addr PLAINTEXT://redpanda:9092
+    volumes: [rpdata:/var/lib/redpanda/data]
+    healthcheck: {test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"], interval: 5s, retries: 30}
+
+  topics:
+    image: redpandadata/redpanda:v24.2.7
+    depends_on: {redpanda: {condition: service_healthy}}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        rpk -X brokers=redpanda:9092 topic create kp.graph_events -p 6 -r 1 || true;
+        rpk -X brokers=redpanda:9092 topic create kp.graph_events.dlq -p 1 -r 1 || true
+    restart: "no"
+
+  janusgraph:
+    image: janusgraph/janusgraph:1.0.0
+    environment:
+      JANUS_PROPS_TEMPLATE: berkeleyje-lucene   # single-node; use cql-es with Cassandra in production
+      janusgraph.storage.directory: /var/lib/janusgraph/data
+    volumes:
+      - jgdata:/var/lib/janusgraph
+      - ./deploy/janusgraph/schema.groovy:/docker-entrypoint-initdb.d/schema.groovy:ro
+    healthcheck: {test: ["CMD", "bin/gremlin.sh", "-e", "scripts/remote-connect.groovy"], interval: 10s, retries: 30}
+
+  opensearch:
+    image: opensearchproject/opensearch:2.17.1
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"   # local only. Enable TLS + auth in any shared environment.
+      OPENSEARCH_JAVA_OPTS: -Xms1g -Xmx1g
+    volumes: [osdata:/usr/share/opensearch/data]
+    healthcheck: {test: ["CMD-SHELL", "curl -fs localhost:9200/_cluster/health"], interval: 10s, retries: 30}
+
+  ollama:   # optional local model server: docker compose --profile ollama up -d ollama
+    image: ollama/ollama:0.40.3
+    volumes: [ollamadata:/root/.ollama]
+    ports: ["11434:11434"]
+    profiles: [ollama]
+    # NVIDIA GPU (needs the NVIDIA container toolkit):
+    # deploy: {resources: {reservations: {devices: [{driver: nvidia, count: all, capabilities: [gpu]}]}}}
+    healthcheck: {test: ["CMD", "ollama", "list"], interval: 10s, retries: 30}
+    restart: unless-stopped
+
+  graph-writer:
+    build: .
+    command: ["kp", "worker", "graph-writer"]
+    environment: *kp-env
+    depends_on:
+      topics: {condition: service_completed_successfully}
+      janusgraph: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+    restart: unless-stopped
+
+  api:
+    build: .
+    environment: *kp-env
+    extra_hosts: ["host.docker.internal:host-gateway"]   # reach an Ollama/vLLM running on the host
+    ports: ["8000:8000"]
+    depends_on:
+      graph-writer: {condition: service_started}
+      opensearch: {condition: service_healthy}
+    restart: unless-stopped
+
+  mcp:
+    build: .
+    command: ["kp", "mcp"]
+    environment:
+      <<: *kp-env
+      KP_MCP_TRANSPORT: streamable-http
+      KP_MCP_API_KEY: ${KP_MCP_API_KEY:-kp-dev-agent}
+      KP_MCP_WORKSPACE: demo
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["8001:8000"]
+    depends_on: [api]
+    restart: unless-stopped
+
+  pipeline:   # one-off: docker compose run --rm pipeline
+    build: .
+    command: ["kp", "demo", "--no-fresh"]
+    environment: *kp-env
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on: [api]
+    profiles: [jobs]
+
+volumes: {pgdata: {}, rpdata: {}, jgdata: {}, osdata: {}, ollamadata: {}}

@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workspace · Knowledge Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js"></script>
+<script src="/static/datamap.js"></script>
+<style>
+  /* Workspace overview: where this workspace is in the four steps, its sources, pipeline runs, knowledge, members. */
+  .src b { font-size: 14px; }
+  .src .cfg { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .src .cfg .tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  #cFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  #cFields .f[data-kind="sql"] { grid-column: 1 / -1; }
+  .live[hidden] { display: none; }
+  .tbl td.st { white-space: nowrap; }
+  .you { font-size: 11px; color: var(--muted); }
+  @media (max-width: 520px) { .page h1 small { display: block; margin: 0; } }
+  /* the map of this workspace's tables: the one moving thing on the page */
+  .mapcard { grid-template-columns: minmax(0, .8fr) minmax(0, 1.6fr); gap: 8px 28px; align-items: center; padding: 26px 28px; }
+  @media (max-width: 860px) { .mapcard { grid-template-columns: 1fr; } }
+  .mapcard .facts { display: grid; gap: 14px; align-content: center; }
+  .mapcard h2 { font-size: clamp(24px, 2.6vw, 30px); font-weight: 650; letter-spacing: -.025em; line-height: 1.12; text-wrap: balance; }
+  .mapcard .facts p { margin: 0; color: var(--muted); font-size: 15px; }
+  .mapcard .stats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+  .mapcard .stats b { display: block; font-family: var(--display); font-size: 24px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .mapcard .stats span { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  .mapcard .key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--muted); }
+  .mapcard .key span { display: inline-flex; gap: 6px; align-items: center; }
+  .mapcard .key .dot.none { background: var(--line-strong); }
+  .map { width: 100%; height: auto; display: block; overflow: visible; }
+  .map .m-edge { stroke: var(--line-strong); stroke-width: 1.4; transition: stroke var(--t-fast), opacity var(--t-fast); }
+  .map .m-node circle { fill: var(--line-strong); stroke: var(--card); stroke-width: 2.5; transition: opacity var(--t-fast); }
+  .map .m-node.mapped circle { fill: var(--c-asset); }
+  .map .m-node text { font-family: var(--sans); font-size: 11.5px; fill: var(--muted); paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
+  .map .m-node:hover circle, .map .m-node:focus-visible circle { stroke: var(--c-asset); stroke-width: 3; }
+  .map .m-node:focus { outline: none; }
+  .map.focusing .m-node:not(.on) { opacity: .28; }
+  .map.focusing .m-edge:not(.on) { opacity: .2; }
+  .map .m-edge.on { stroke: var(--c-asset); stroke-width: 2; }
+  .map .m-node.on text { fill: var(--ink); }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="head"><h1 id="title">Workspace</h1><span id="roleBadge"></span><a class="btn primary" id="chatLink" href="/chat">Ask a question</a></div>
+  <p class="help" id="status"><span class="spin"></span>Loading…</p>
+  <div id="body" hidden style="display:grid;gap:18px;min-width:0">
+    <section class="card mapcard" id="mapcard" hidden aria-labelledby="mapTitle">
+      <div class="facts">
+        <h2 id="mapTitle"></h2>
+        <p id="mapLead"></p>
+        <ul class="stats" id="mapStats"></ul>
+        <div class="key" aria-hidden="true"><span><i class="dot asset"></i>table with a meaning</span><span><i class="dot none"></i>not mapped yet</span><span>bigger means more columns</span></div>
+      </div>
+      <svg class="map" id="map" role="img" aria-labelledby="mapTitle"></svg>
+    </section>
+    <section class="guide" id="guide" aria-label="Setup progress"></section>
+
+    <section class="card" id="sources">
+      <div class="head"><h2>Sources</h2><button class="btn" id="addSrcBtn" type="button" aria-expanded="false" aria-controls="addSrc">Add source</button></div>
+      <ul class="list" id="srcList"></ul>
+      <form class="form" id="addSrc" hidden novalidate>
+        <h3>Add a source</h3>
+        <div class="row">
+          <div class="f"><label for="cName"><span>Name <span class="req" aria-hidden="true">*</span></span></label><input id="cName" class="mono" required maxlength="64" placeholder="warehouse" autocomplete="off" spellcheck="false"></div>
+          <div class="f"><label for="cType"><span>Connector</span></label><select id="cType"></select></div>
+        </div>
+        <p class="help" id="cDesc"></p>
+        <div id="cFields"></div>
+        <p class="help" id="srcMsg" role="status"></p>
+        <div class="acts"><button class="btn" id="cTest" type="button">Test connection</button><button class="btn primary" id="cAdd" type="submit">Add</button><button class="btn" id="cCancel" type="button">Cancel</button></div>
+      </form>
+    </section>
+
+    <section class="card" id="pipeline">
+      <div class="head"><h2>Pipeline</h2><a class="btn" id="dataLink" href="#">Browse the data</a><button class="btn primary" id="runBtn" type="button">Run pipeline</button></div>
+      <p class="help">Reads the schema, profiles the data, infers join keys and lineage, and maps columns to the knowledge packs. Runs again whenever a source changes.</p>
+      <div class="live" id="live" hidden aria-live="polite"></div>
+      <h3>Past runs</h3>
+      <div id="runs"></div>
+      <div id="runDetail"></div>
+    </section>
+
+    <section class="card" id="knowledge">
+      <div class="head"><h2>Knowledge</h2><a class="btn" id="knowLink" href="#">Open knowledge</a><button class="btn primary" id="kSetup" type="button">Set up knowledge</button></div>
+      <p class="help">Entities, metrics and glossary terms drafted from the schema by the model. Set up knowledge after the first pipeline run; review the uncertain mappings in the review queue.</p>
+      <div class="tiles" id="kTiles"></div>
+      <div class="live" id="kLive" hidden aria-live="polite"></div>
+      <div id="packInstall">
+        <h3>Install a shared pack</h3>
+        <div class="acts"><select id="packSel" aria-label="Shared pack"><option value="">Loading packs…</option></select><button class="btn" id="packBtn" type="button">Install and run</button><a class="btn" id="reviewLink" href="#">Review queue</a></div>
+        <p class="help" id="packDesc"></p>
+      </div>
+    </section>
+
+    <section class="card" id="members">
+      <div class="head"><h2>Members</h2></div>
+      <div id="memberList"></div>
+      <form class="form" id="memberForm" novalidate>
+        <div class="row">
+          <div class="f"><label for="mEmail"><span>Add by email</span></label><input id="mEmail" type="email" placeholder="colleague@example.com" autocomplete="off"></div>
+          <div class="f"><label for="mRole"><span>Role</span></label><select id="mRole"><option value="member">member</option><option value="owner">owner</option></select></div>
+          <div class="f"><span>&nbsp;</span><button class="btn" id="mAdd" type="submit">Add member</button></div>
+        </div>
+        <p class="err" id="mErr" hidden></p>
+      </form>
+    </section>
+
+    <section class="card danger" id="danger">
+      <h2>Danger zone</h2>
+      <p class="help">Deleting the workspace removes its sources, graph, knowledge and run history for everyone. The databases themselves are not touched.</p>
+      <div class="acts"><button class="btn danger" id="delBtn" type="button">Delete workspace</button></div>
+    </section>
+  </div>
+</main>
+<script>
+(async function () {
+  const $ = id => document.getElementById(id);
+  const { api, esc, fmtDate, fmtDur, toast, badge, confirmDialog, runHtml, watchRun } = KP;
+  const num = x => Array.isArray(x) ? x.length : (typeof x === 'number' ? x : (x ? Number(x) || 0 : 0));
+  const shell = await KP.mountShell({ active: 'overview' });
+  const WS = shell.ws;
+  if (!WS) { $('status').innerHTML = 'No workspace selected. <a href="/">Choose or create one.</a>'; return; }
+  const e = encodeURIComponent, base = `/v1/workspaces/${e(WS)}`;
+  $('chatLink').href = `/chat?ws=${e(WS)}`; $('knowLink').href = `/workspaces/${e(WS)}/knowledge`; $('reviewLink').href = `/review?ws=${e(WS)}`;
+  $('dataLink').href = `/workspaces/${e(WS)}/data`;
+  let ov = null, canManage = false, connectors = null, packs = null, watching = {};
+
+  async function load() {
+    ov = await api(base + '/overview');
+    canManage = ov.role !== 'member';
+    const name = (ov.workspace && (ov.workspace.name || ov.workspace.id)) || (shell.workspace && shell.workspace.name) || WS;
+    $('title').innerHTML = `${esc(name)}<small class="mono">${esc(WS)}</small>`; document.title = `${name} · ${shell.appName}`;
+    $('roleBadge').innerHTML = badge(ov.role || 'member', 'you are ' + (ov.role || 'member'));
+    renderGuide(); renderSources(); renderPipeline(); renderKnowledge(); renderMembers(); renderMap();
+    $('danger').hidden = !canManage;
+    $('status').hidden = true; $('body').hidden = false;
+    if (ov.active_run && ov.active_run.id) follow(ov.active_run, ov.active_run.kind && /knowledge|draft/.test(ov.active_run.kind) ? $('kLive') : $('live'));
+  }
+
+  // ---- the map of the workspace's tables ---------------------------------------------------------
+  let mapDrawn = false;
+  async function renderMap() {
+    const g = (ov.stats && ov.stats.graph) || {};
+    if (!num(g.Asset) || mapDrawn || !window.KPDataMap) return;
+    let cat;
+    try { cat = await api(`${base}/catalog?fields=true`); } catch { return; }
+    const tables = (cat.tables || []).filter(t => t.asset_type !== 'document');
+    if (!tables.length) return;
+    mapDrawn = true;
+    $('mapcard').hidden = false;
+    const drawn = KPDataMap.render($('map'), tables, { href: t => `/workspaces/${e(WS)}/data#${e(t.urn)}` });
+    const sm = cat.summary || {}, metrics = num((ov.knowledge || {}).metrics);
+    const plural = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+    $('mapTitle').textContent = `${plural(sm.tables || tables.length, 'table', 'tables')}, ${drawn.joins ? 'joined ' + plural(drawn.joins, 'way', 'ways') : 'no joins found yet'}`;
+    const meaning = sm.columns ? `${(sm.mapped_columns || 0).toLocaleString()} of ${sm.columns.toLocaleString()} columns have a meaning` : '';
+    $('mapLead').textContent = `${meaning}${meaning && metrics ? ', and ' : ''}${metrics ? plural(metrics, 'metric is', 'metrics are') + ' ready to ask about' : ''}${meaning || metrics ? '. ' : ''}Point at a table to see what it joins to; click it to open its columns.`;
+    $('mapStats').innerHTML = [
+      [sm.tables || tables.length, 'tables', 'asset'], [sm.columns || 0, 'columns', 'field'],
+      [sm.mapped_columns || 0, 'with a meaning', 'concept'], [metrics, 'metrics', 'metric'],
+    ].map(([n, l, k]) => `<li><b>${Number(n).toLocaleString()}</b><span><i class="dot ${k}"></i>${esc(l)}</span></li>`).join('');
+  }
+
+  // ---- step guide ----------------------------------------------------------------------------
+  function renderGuide() {
+    const sources = ov.sources || [], runs = ov.runs || [], g = (ov.stats && ov.stats.graph) || {};
+    const ranOk = runs.some(r => r.status === 'done') || num(g.Asset) > 0;
+    const k = ov.knowledge || {}, kn = num(k.packs) > 0 && num(k.metrics) > 0;
+    const steps = [
+      { t: 'Connect data', d: sources.length ? `${sources.length} source${sources.length === 1 ? '' : 's'} connected` : 'Add a database or files', done: sources.length > 0, href: '#sources' },
+      { t: 'Run the pipeline', d: ranOk ? `${num(g.Asset)} tables, ${num(g.Field)} columns in the graph` : 'Read the schema and profile the data', done: ranOk, href: '#pipeline' },
+      { t: 'Set up knowledge', d: kn ? `${num(k.metrics)} metric${num(k.metrics) === 1 ? '' : 's'} from ${num(k.packs)} pack${num(k.packs) === 1 ? '' : 's'}` : 'Draft entities, metrics and glossary', done: kn, href: '#knowledge' },
+      { t: 'Ask questions', d: 'Ask in plain words and get a chart back', done: false, href: `/chat?ws=${e(WS)}` },
+    ];
+    const now = steps.findIndex(s => !s.done);
+    $('guide').innerHTML = steps.map((s, i) => `<a class="gstep${s.done ? ' done' : ''}${i === now ? ' now' : ''}" href="${esc(s.href)}"${s.done ? ' aria-label="Done: ' + esc(s.t) + '"' : ''}><span class="n" aria-hidden="true">${s.done ? '✓' : i + 1}</span><b>${esc(s.t)}</b><span>${esc(s.d)}</span></a>`).join('');
+  }
+
+  // ---- sources ---------------------------------------------------------------------------------
+  const cfgHtml = cfg => Object.entries(cfg || {}).map(([k, v]) => `<span class="tag" title="${esc(k)}">${esc(k)}: ${esc(Array.isArray(v) ? v.join(', ') : String(v ?? ''))}</span>`).join('');
+  function renderSources() {
+    const list = ov.sources || [];
+    $('srcList').innerHTML = list.length ? list.map(s => `<li class="src"><div class="grow"><b>${esc(s.name)}</b> <span class="badge">${esc(s.connector || '')}</span>
+      <div class="cfg">${cfgHtml(s.config)}</div><p class="help">last ingested ${esc(fmtDate(s.last_ingested_at))}</p></div>
+      ${canManage ? `<span class="r"><button class="btn sm danger" type="button" data-rm="${esc(s.name)}">Remove</button></span>` : ''}</li>`).join('')
+      : '<li class="help">No sources yet. Add a database to get started.</li>';
+    $('addSrcBtn').hidden = !canManage;
+  }
+  $('srcList').addEventListener('click', async ev => {
+    const b = ev.target.closest('button[data-rm]'); if (!b) return;
+    const name = b.dataset.rm;
+    if (!(await confirmDialog(`Remove the source "${name}"? Its tables leave the graph on the next pipeline run.`, { okLabel: 'Remove', danger: true }))) return;
+    try { await KP.busy(b, () => api(`${base}/sources/${e(name)}`, { method: 'DELETE' })); toast('Source removed', 'ok'); await load(); } catch { /* shown as a toast */ }
+  });
+  async function openAddSource(open) {
+    $('addSrc').hidden = !open; $('addSrcBtn').setAttribute('aria-expanded', String(open)); $('srcMsg').textContent = '';
+    if (!open) return;
+    if (!connectors) {
+      try { connectors = await api('/v1/connectors'); } catch (err) { $('srcMsg').innerHTML = `<span class="err">Could not load the connectors: ${esc(err.message)}</span>`; return; }
+      $('cType').innerHTML = connectors.map(c => `<option value="${esc(c.type)}">${esc(c.label || c.type)}</option>`).join('');
+      renderFields();
+    }
+    $('cName').focus();
+  }
+  function renderFields() {
+    const c = (connectors || []).find(x => x.type === $('cType').value); if (!c) { $('cFields').innerHTML = ''; return; }
+    $('cDesc').textContent = c.description || '';
+    $('cFields').innerHTML = (c.fields || []).map(f => {
+      const id = 'cf-' + f.name.replace(/[^a-z0-9_-]/gi, '_'), req = f.required ? ' required' : '';
+      const ph = esc(f.placeholder || (f.kind === 'list' ? 'one, two, three' : ''));
+      let input;
+      if (f.kind === 'sql') input = `<textarea id="${id}" class="mono" rows="3" placeholder="${ph}"${req}></textarea>`;
+      else if (f.kind === 'password' || f.kind === 'url') input = `<span class="pw"><input id="${id}" type="password" placeholder="${ph}" autocomplete="off"${req}><button type="button" data-show="${id}" aria-label="Show the value" aria-pressed="false">show</button></span>`;
+      else input = `<input id="${id}" type="text"${f.kind === 'path' ? ' class="mono"' : ''} placeholder="${ph}" autocomplete="off"${req}>`;
+      return `<div class="f" data-field="${esc(f.name)}" data-kind="${esc(f.kind || 'text')}"><label for="${id}"><span>${esc(f.label || f.name)}${f.required ? ' <span class="req" aria-hidden="true">*</span>' : ''}</span></label>${input}${f.help ? `<span class="hint">${esc(f.help)}</span>` : ''}</div>`;
+    }).join('');
+  }
+  $('cFields').addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-show]'); if (!b) return;
+    const i = $(b.dataset.show), show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.textContent = show ? 'hide' : 'show'; b.setAttribute('aria-pressed', String(show));
+  });
+  function sourceBody() {
+    const config = {}; let missing = '';
+    for (const w of $('cFields').querySelectorAll('[data-field]')) {
+      const inp = w.querySelector('input, textarea'), v = inp.value.trim();
+      if (!v) { if (inp.required && !missing) missing = w.querySelector('label span').textContent.replace('*', '').trim(); continue; }
+      config[w.dataset.field] = w.dataset.kind === 'list' ? v.split(',').map(s => s.trim()).filter(Boolean) : v;
+    }
+    const name = $('cName').value.trim();
+    if (!name) return { error: 'Give the source a name.' };
+    if (!/^[a-z0-9][a-z0-9_-]*$/i.test(name)) return { error: 'The source name may only contain letters, digits, dashes and underscores.' };
+    if (missing) return { error: `${missing} is required.` };
+    return { body: { name, connector: $('cType').value, config } };
+  }
+  const srcMsg = (html, cls) => { $('srcMsg').innerHTML = `<span class="${cls}">${html}</span>`; };
+  $('addSrcBtn').addEventListener('click', () => openAddSource($('addSrc').hidden));
+  $('cCancel').addEventListener('click', () => openAddSource(false));
+  $('cType').addEventListener('change', renderFields);
+  $('cTest').addEventListener('click', async () => {
+    const s = sourceBody(); if (s.error) { srcMsg(esc(s.error), 'err'); return; }
+    srcMsg('<span class="spin"></span>Testing the connection…', 'help');
+    try {
+      const r = await KP.busy($('cTest'), () => api(base + '/sources/test', { method: 'POST', body: s.body }), true);
+      if (r && r.ok) srcMsg('Connection works.' + (r.message ? ' ' + esc(r.message) : ''), 'ok'); else srcMsg('Connection failed.' + (r && (r.message || r.detail) ? ' ' + esc(r.message || r.detail) : ''), 'err');
+    } catch (err) { srcMsg('Connection failed: ' + esc(err.message), 'err'); }
+  });
+  $('addSrc').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const s = sourceBody(); if (s.error) { srcMsg(esc(s.error), 'err'); return; }
+    try {
+      await KP.busy($('cAdd'), () => api(base + '/sources', { method: 'POST', body: s.body }), true);
+      toast(`Source "${s.body.name}" added`, 'ok'); $('addSrc').reset(); renderFields(); openAddSource(false); await load();
+    } catch (err) { srcMsg('Not added: ' + esc(err.message), 'err'); }
+  });
+
+  // ---- pipeline runs ---------------------------------------------------------------------------
+  const took = r => { if (!r.started_at || !r.finished_at) return ''; const s = (new Date(r.finished_at) - new Date(r.started_at)) / 1000; return Number.isNaN(s) ? '' : fmtDur(s); };
+  function renderPipeline() {
+    $('runBtn').hidden = !canManage;
+    const runs = (ov.runs || []).slice().sort((a, b) => String(b.started_at || '').localeCompare(String(a.started_at || '')));
+    $('runs').innerHTML = runs.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Status</th><th>Kind</th><th>Started</th><th class="num">Took</th><th>Message</th><th class="acts"></th></tr></thead><tbody>${runs.map((r, i) => `<tr><td class="st">${badge(r.status)}</td><td class="mono">${esc(r.kind || '')}</td><td>${esc(fmtDate(r.started_at))}</td><td class="num">${esc(took(r))}</td><td class="wrap">${esc(r.message || '')}</td><td class="acts"><button class="btn sm" type="button" data-run="${i}">Details</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="help">No runs yet.</p>';
+    $('runs').onclick = async ev => {
+      const b = ev.target.closest('button[data-run]'); if (!b) return;
+      const r = runs[+b.dataset.run]; const box = $('runDetail');
+      box.innerHTML = runHtml(r);
+      if (!(r.stages || []).length && r.id) { try { box.innerHTML = runHtml(await api(`${base}/runs/${e(r.id)}`)); } catch (err) { box.innerHTML += `<p class="err">${esc(err.message)}</p>`; } }
+      box.scrollIntoView({ block: 'nearest' });
+    };
+  }
+  function follow(run, box) {
+    box.hidden = false; box.innerHTML = runHtml(run);
+    if (watching[run.id]) return; watching[run.id] = true;
+    watchRun(WS, run.id, r => { box.innerHTML = runHtml(r); }).then(async r => {
+      delete watching[run.id];
+      toast(r.status === 'done' ? 'Run finished' : 'Run failed' + (r.message ? ': ' + r.message : ''), r.status === 'done' ? 'ok' : 'error');
+      try { await load(); } catch { /* keep what is on screen */ }
+      box.hidden = false; box.innerHTML = runHtml(r);
+    }).catch(err => { delete watching[run.id]; box.innerHTML += `<p class="err">Lost track of this run: ${esc(err.message)}. Reload the page to see its state.</p>`; });
+  }
+  async function startRun(btn, path, body, box) {
+    try {
+      const r = await KP.busy(btn, () => api(path, { method: 'POST', body: body || {} }), true);
+      const run = r && r.run ? r.run : r;
+      if (run && run.id) follow(run, box); else { toast('Started', 'ok'); await load(); }
+    } catch (err) {
+      if (err.status === 409) { toast(err.message, 'error'); try { await load(); } catch { /* shown already */ } }
+      else toast(err.message, 'error');
+    }
+  }
+  $('runBtn').addEventListener('click', () => startRun($('runBtn'), base + '/runs', {}, $('live')));
+
+  // ---- knowledge ---------------------------------------------------------------------------------
+  const LABELS = { Asset: 'tables', Field: 'columns', Concept: 'concepts', Term: 'terms', Source: 'sources', packs: 'packs', metrics: 'metrics', pending: 'pending reviews' };
+  function renderKnowledge() {
+    const k = ov.knowledge || {}, g = (ov.stats && ov.stats.graph) || {}, rv = (ov.stats && ov.stats.reviews) || {};
+    // vertex kinds only, in a fixed order; edge counts (HAS_FIELD, MAPPED_TO, ...) are graph plumbing, not facts a person needs
+    const order = ['Source', 'Asset', 'Field', 'Concept', 'Term'];
+    const KIND = { Source: 'source', Asset: 'asset', Field: 'field', Concept: 'concept', Term: 'term' };
+    const tiles = [['packs', num(k.packs), 'source'], ['metrics', num(k.metrics), 'metric'],
+      ...order.filter(a => a in g).map(a => [LABELS[a], num(g[a]), KIND[a]]),
+      ['mapped columns', num(g.MAPPED_TO), 'concept'],
+      ...Object.entries(rv).map(([a, n]) => [a === 'pending' ? LABELS.pending : a + ' reviews', num(n), a === 'pending' ? 'warn' : ''])];
+    $('kTiles').innerHTML = tiles.map(([l, n, kind]) => `<div class="tile"><b>${n}</b><span>${kind ? `<i class="dot ${kind}"></i>` : ''}${esc(l)}</span></div>`).join('');
+    $('kSetup').hidden = !canManage; $('packInstall').hidden = !canManage;
+    if (canManage && !packs) loadPacks();
+  }
+  async function loadPacks() {
+    try { packs = await api('/v1/packs'); } catch (err) { $('packSel').innerHTML = '<option value="">packs unavailable</option>'; $('packDesc').textContent = err.message; return; }
+    $('packSel').innerHTML = packs.length ? packs.map(p => `<option value="${esc(p.name)}">${esc(p.name)} ${esc(p.version || '')}</option>`).join('') : '<option value="">no shared packs on this server</option>';
+    $('packBtn').disabled = !packs.length; packDesc();
+  }
+  function packDesc() {
+    const p = (packs || []).find(x => x.name === $('packSel').value);
+    $('packDesc').textContent = p ? `${p.description || ''} ${[['entities', p.entities], ['metrics', p.metrics], ['glossary terms', p.glossary], ['rules', p.rules]].filter(x => x[1] !== undefined).map(x => `${num(x[1])} ${x[0]}`).join(' · ')}${p.origin ? ' · from ' + p.origin : ''}`.trim() : '';
+  }
+  $('packSel').addEventListener('change', packDesc);
+  $('packBtn').addEventListener('click', () => { const name = $('packSel').value; if (name) startRun($('packBtn'), base + '/packs', { name, run: true }, $('kLive')); });
+  $('kSetup').addEventListener('click', () => startRun($('kSetup'), base + '/knowledge/setup', {}, $('kLive')));
+
+  // ---- members -----------------------------------------------------------------------------------
+  function renderMembers() {
+    const list = ov.members || [], me = shell.user;
+    $('memberList').innerHTML = list.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th class="acts"></th></tr></thead><tbody>${list.map(m => `<tr><td>${esc(m.name || '')}${me && (m.id === me.id || m.email === me.email) ? ' <span class="you">(you)</span>' : ''}</td><td class="wrap">${esc(m.email || '')}</td><td>${badge(m.role, m.role)}</td><td class="acts">${canManage && !(me && m.id === me.id) ? `<button class="btn sm danger" type="button" data-rmm="${esc(m.id)}" data-email="${esc(m.email || '')}">Remove</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="help">No members listed.</p>';
+    $('memberForm').hidden = !canManage;
+  }
+  $('memberList').addEventListener('click', async ev => {
+    const b = ev.target.closest('button[data-rmm]'); if (!b) return;
+    if (!(await confirmDialog(`Remove ${b.dataset.email || 'this member'} from the workspace?`, { okLabel: 'Remove', danger: true }))) return;
+    try { await KP.busy(b, () => api(`${base}/members/${e(b.dataset.rmm)}`, { method: 'DELETE' })); toast('Member removed', 'ok'); await load(); } catch { /* toast shown */ }
+  });
+  $('memberForm').addEventListener('submit', async ev => {
+    ev.preventDefault(); const err = $('mErr'); err.hidden = true;
+    const email = $('mEmail').value.trim(); if (!email || !email.includes('@')) { err.textContent = 'Enter the email address of a person who has an account.'; err.hidden = false; return; }
+    try { await KP.busy($('mAdd'), () => api(base + '/members', { method: 'POST', body: { email, role: $('mRole').value } }), true); toast('Member added', 'ok'); $('mEmail').value = ''; await load(); }
+    catch (e2) { err.textContent = e2.message; err.hidden = false; }
+  });
+
+  // ---- danger zone --------------------------------------------------------------------------------
+  $('delBtn').addEventListener('click', async () => {
+    if (!(await confirmDialog(`Delete the workspace "${WS}" for everyone? This cannot be undone.`, { okLabel: 'Delete workspace', danger: true }))) return;
+    try { await KP.busy($('delBtn'), () => api(base, { method: 'DELETE' })); KP.local.set('kp-ws', ''); toast('Workspace deleted', 'ok'); location.href = '/'; } catch { /* toast shown */ }
+  });
+
+  try { await load(); }
+  catch (err) { $('status').innerHTML = `<span class="err">Could not load this workspace: ${esc(err.message)}</span> <a href="/">Back to workspaces</a>`; }
+})().catch(err => { document.getElementById('status').innerHTML = `<span class="err">${KP.esc(err.message || String(err))}</span>`; });
+</script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+# Natural-language questions over the persona_ops.db sample, with the tables a correct answer needs and a reference
+# SQL that runs on the SQLite database. also_correct lists other table sets that answer the question equally well.
+# Retrieval recall is measured offline; execution accuracy runs only when an LLM is configured.
+- id: n01
+  question: What is the current monthly recurring revenue?
+  source: persona
+  gold_tables: [dw_active_subs]
+  also_correct: [[sub_hdr]]
+  gold_sql: SELECT ROUND(SUM(mo_prc), 2) FROM dw_active_subs
+- id: n02
+  question: How many active members do we have?
+  source: persona
+  gold_tables: [mbr]
+  also_correct: [[sub_hdr], [dw_active_subs]]
+  gold_sql: SELECT COUNT(*) FROM mbr WHERE mbr_stat_cd = 'ACTV'
+- id: n03
+  question: Monthly recurring revenue trend by month
+  source: persona
+  gold_tables: [rpt_mrr_monthly]
+  also_correct: [[ord_hdr]]
+  gold_sql: SELECT rpt_mo, ROUND(mrr_amt, 2) FROM rpt_mrr_monthly ORDER BY rpt_mo
+- id: n04
+  question: Which 5 products had the highest net sales?
+  source: persona
+  gold_tables: [ord_ln, sku_mstr]
+  gold_sql: >
+    SELECT k.sku_nm, ROUND(SUM(l.net_amt), 2) AS net FROM ord_ln l JOIN sku_mstr k ON k.sku_id = l.sku_id
+    GROUP BY k.sku_nm ORDER BY net DESC LIMIT 5
+- id: n05
+  question: Average review score by dosage form
+  source: persona
+  gold_tables: [rvw, sku_mstr]
+  gold_sql: >
+    SELECT k.frm_cd, ROUND(AVG(r.scr), 3) FROM rvw r JOIN sku_mstr k ON k.sku_id = r.sku_id GROUP BY k.frm_cd
+- id: n06
+  question: Which ingredients appear in the most products?
+  source: persona
+  gold_tables: [sku_ingr, ingr]
+  also_correct: [[dw_sku_dose]]
+  gold_sql: >
+    SELECT i.ingr_nm, COUNT(*) AS n FROM sku_ingr si JOIN ingr i ON i.ingr_id = si.ingr_id
+    GROUP BY i.ingr_nm ORDER BY n DESC LIMIT 10
+- id: n07
+  question: Which products deliver more than the upper limit of an ingredient in one serving?
+  source: persona
+  gold_tables: [dw_sku_dose]
+  also_correct: [[sku_ingr, ingr, sku_mstr]]
+  gold_sql: >
+    SELECT sku_nm, ingr_nm, dse_amt, ul_amt FROM dw_sku_dose WHERE ul_amt IS NOT NULL AND dse_amt > ul_amt
+    ORDER BY sku_nm, ingr_nm
+- id: n08
+  question: How many members chose each health goal?
+  source: persona
+  gold_tables: [mbr_goal, hlth_goal]
+  gold_sql: >
+    SELECT g.goal_nm, COUNT(*) FROM mbr_goal mg JOIN hlth_goal g ON g.goal_id = mg.goal_id GROUP BY g.goal_nm
+- id: n09
+  question: Average delivery time in days by carrier
+  source: persona
+  gold_tables: [shp]
+  gold_sql: >
+    SELECT carr_nm, ROUND(AVG(julianday(dlv_dt) - julianday(ship_dt)), 2) FROM shp
+    WHERE dlv_dt IS NOT NULL GROUP BY carr_nm
+- id: n10
+  question: Subscription cancellations by cancel reason
+  source: persona
+  gold_tables: [sub_hdr]
+  gold_sql: SELECT cncl_rsn_cd, COUNT(*) FROM sub_hdr WHERE cncl_dt IS NOT NULL GROUP BY cncl_rsn_cd
+- id: n11
+  question: How many members does each practitioner look after?
+  source: persona
+  gold_tables: [mbr, pract]
+  gold_sql: >
+    SELECT p.pract_id, p.fst_nm, p.lst_nm, COUNT(*) AS n FROM mbr m JOIN pract p ON p.pract_id = m.pract_id
+    GROUP BY p.pract_id, p.fst_nm, p.lst_nm ORDER BY n DESC
+- id: n12
+  question: Average order value for subscription orders versus one-off orders
+  source: persona
+  gold_tables: [ord_hdr]
+  gold_sql: SELECT ord_typ_cd, ROUND(AVG(tot_amt), 2) FROM ord_hdr WHERE ord_stat_cd <> 'CXL' GROUP BY ord_typ_cd
+- id: n13
+  question: What share of assessments flag pregnancy?
+  source: persona
+  gold_tables: [assmt]
+  gold_sql: SELECT ROUND(AVG(preg_flg), 4) FROM assmt
+- id: n14
+  question: Total units shipped per month
+  source: persona
+  gold_tables: [shp]
+  gold_sql: SELECT substr(ship_dt, 1, 7) AS mo, SUM(pack_cnt) FROM shp GROUP BY mo ORDER BY mo
+- id: n15
+  question: How many members have placed more than one order?
+  source: persona
+  gold_tables: [ord_hdr]
+  gold_sql: >
+    SELECT COUNT(*) FROM (SELECT mbr_id FROM ord_hdr WHERE ord_stat_cd <> 'CXL' GROUP BY mbr_id HAVING COUNT(*) > 1)
+- id: n16
+  question: Average sleep hours by stress level
+  source: persona
+  gold_tables: [assmt]
+  gold_sql: SELECT strs_lvl, ROUND(AVG(slp_hrs), 2) FROM assmt GROUP BY strs_lvl ORDER BY strs_lvl
+- id: n17
+  question: Which plans have the most active subscriptions?
+  source: persona
+  gold_tables: [sub_hdr, pln]
+  also_correct: [[dw_active_subs]]
+  gold_sql: >
+    SELECT p.pln_nm, COUNT(*) AS n FROM sub_hdr s JOIN pln p ON p.pln_id = s.pln_id
+    WHERE s.sub_stat_cd = 'ACTV' GROUP BY p.pln_nm ORDER BY n DESC
+- id: n18
+  question: Vitamin D dose per serving for each product that contains it
+  source: persona
+  gold_tables: [dw_sku_dose]
+  also_correct: [[sku_ingr, ingr, sku_mstr]]
+  gold_sql: >
+    SELECT sku_nm, dse_amt, dse_unt FROM dw_sku_dose WHERE ingr_nm = 'Vitamin D3' ORDER BY sku_nm

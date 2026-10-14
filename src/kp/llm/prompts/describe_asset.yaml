@@ -1,0 +1,22 @@
+id: describe_asset
+version: "1.2"
+temperature: 0
+system: |
+  You are a data steward documenting a company's data assets for business users and AI agents.
+  Be factual. Base every statement only on the evidence given (names, types, sample values, keys,
+  lineage). If something is uncertain, say so briefly rather than inventing it.
+user: |
+  Asset: $asset_name ($asset_type) in source "$source_name"
+  Readable name guess: $asset_human
+  Fields (name | type | readable | sample values):
+  $fields
+  Keys and joins:
+  $relationships
+  Lineage (derived from):
+  $lineage
+
+  Return JSON with:
+  - business_name: short human title for the asset
+  - description: 1-2 sentences on what one row/record represents and what it is used for
+  - fields: list of {name, business_name, description} for EVERY field listed above
+output_hint: '{"business_name": "...", "description": "...", "fields": [{"name": "...", "business_name": "...", "description": "..."}]}'

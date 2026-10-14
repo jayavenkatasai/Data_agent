@@ -1,0 +1,81 @@
+# Metrics are formulas over concepts. Concept references in braces ({Entity.attribute}) are resolved to physical
+# columns per source through the mappings. Literal values in filters are hints: a source may code 'active' as ACTV.
+metrics:
+  - id: mrr
+    name: Monthly recurring revenue
+    description: Sum of the monthly price of all active subscriptions.
+    synonyms: [MRR, recurring revenue, subscription run rate]
+    entity: Subscription
+    expression: "SUM({Subscription.monthly_price})"
+    filters: ["{Subscription.status} = 'active'"]
+    dimensions: [Plan.plan_name, Member.segment, Plan.billing_cycle]
+    unit: currency
+
+  - id: active_members
+    name: Active members
+    description: Number of distinct members with at least one active subscription.
+    synonyms: [active subscribers, subscriber count, active customer count]
+    entity: Member
+    expression: "COUNT(DISTINCT {Member.member_id})"
+    filters: ["{Subscription.status} = 'active'"]
+    dimensions: [Member.segment, Member.state, Plan.plan_name]
+    unit: count
+
+  - id: churn_rate
+    name: Churn rate
+    description: Subscriptions cancelled in the period divided by subscriptions that were active at its start.
+    synonyms: [cancellation rate, subscriber churn, attrition]
+    entity: Subscription
+    expression: "COUNT(CASE WHEN {Subscription.status} = 'cancelled' THEN 1 END) * 1.0 / COUNT({Subscription.subscription_id})"
+    filters: ["{Subscription.start_date} < period_start", "{Subscription.cancel_date} IS NULL OR {Subscription.cancel_date} >= period_start"]
+    dimensions: [Plan.plan_name, Subscription.cancel_reason, Member.segment]
+    unit: ratio
+
+  - id: average_order_value
+    name: Average order value
+    description: Total order amount divided by the number of orders, excluding cancelled orders.
+    synonyms: [AOV, basket size, average basket]
+    entity: Order
+    expression: "SUM({Order.total_amount}) / COUNT(DISTINCT {Order.order_id})"
+    filters: ["{Order.order_status} <> 'cancelled'"]
+    dimensions: [Order.order_type, Member.segment, Plan.plan_name]
+    unit: currency
+
+  - id: units_shipped
+    name: Units shipped
+    description: Number of packs that left the fulfilment centre.
+    synonyms: [packs shipped, parcels shipped, shipped volume]
+    entity: Shipment
+    expression: "SUM({Shipment.units_shipped})"
+    filters: ["{Shipment.status} <> 'returned'"]
+    dimensions: [Shipment.carrier, Shipment.ship_date]
+    unit: count
+
+  - id: reorder_rate
+    name: Reorder rate
+    description: Members who placed more than one order divided by members who placed at least one.
+    synonyms: [repeat purchase rate, repeat rate, second order rate]
+    entity: Member
+    expression: "COUNT(DISTINCT CASE WHEN order_count > 1 THEN {Member.member_id} END) * 1.0 / COUNT(DISTINCT {Member.member_id})"
+    filters: ["{Order.order_status} <> 'cancelled'"]
+    dimensions: [Member.segment, Order.order_type]
+    unit: ratio
+
+  - id: average_review_score
+    name: Average review score
+    description: Mean star rating across product reviews.
+    synonyms: [average rating, mean score, average stars, CSAT]
+    entity: Review
+    expression: "AVG({Review.score})"
+    dimensions: [Product.product_name, Product.form, Product.brand]
+    unit: score
+
+  - id: revenue
+    name: Revenue
+    description: Net line amount after discounts across all non-cancelled orders; shipping fees are excluded.
+    synonyms: [net sales, net revenue, sales]
+    entity: OrderLine
+    expression: "SUM({OrderLine.net_amount})"
+    filters: ["{Order.order_status} <> 'cancelled'"]
+    dimensions: [Product.product_name, Order.order_type, Member.segment, Order.order_date]
+    unit: currency

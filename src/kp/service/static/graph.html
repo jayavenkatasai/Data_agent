@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knowledge graph · Knowledge Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js"></script>
+<style>
+  /* Live graph explorer: fetches /v1/workspaces/{ws}/graph from this server and renders it with vis-network.
+     Toolbar on top, canvas left, inspector right; stacks to one column on phones. Same identity as review.html. */
+  /* colour and type tokens come from /static/app.css (the design system shared by every page) */
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.45 var(--sans); display: flex; flex-direction: column; }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--bar); outline-offset: 2px; }
+
+  .bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding-block: 10px; padding-inline: 16px;
+         background: var(--card); border-bottom: 1px solid var(--line); }
+  .bar h1 { font-size: 16px; font-weight: 600; margin: 0; letter-spacing: .01em; }
+  .bar h1 small { font-weight: 400; color: var(--muted); margin-left: 8px; font-size: 13px; }
+  .field { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+  .field input { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); }
+  #status.error { color: var(--c-source); border-color: var(--c-source); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tabs button { border: 1px solid var(--line); background: transparent; border-radius: 6px; padding: 5px 11px; cursor: pointer; color: var(--muted); }
+  .tabs button:hover { background: var(--focus); }
+  .tabs button[aria-pressed="true"] { background: var(--bar); border-color: var(--bar); color: var(--card); }
+  .opts { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; color: var(--muted); font-size: 13px; }
+  .opts label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+  .opts input[type="checkbox"] { accent-color: var(--bar); }
+  .opts select { padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+  .search { display: flex; gap: 6px; margin-left: auto; min-width: 0; }
+  .search input { min-width: 0; width: 240px; max-width: 60vw; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); }
+  .btn { border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  .btn:hover { background: var(--focus); }
+
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr minmax(300px, 390px); }
+  #graph { position: relative; min-width: 0; min-height: 0; background: var(--card); }
+  #net { position: absolute; inset: 0; }
+  #status { position: absolute; top: 10px; left: 12px; font-size: 12px; color: var(--muted); background: var(--card);
+            padding: 3px 8px; border-radius: 4px; border: 1px solid var(--line); pointer-events: none; }
+  .legend { position: absolute; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 4px 14px; max-width: calc(100% - 24px);
+            font-size: 12px; color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .legend svg { width: 22px; height: 14px; flex: none; }
+  .legend .n-asset { fill: var(--card); stroke: var(--c-asset); stroke-width: 2; }
+  .legend .n-view { fill: var(--card); stroke: var(--c-asset); stroke-width: 2; stroke-dasharray: 3 2; }
+  .legend .n-field { fill: var(--c-field); }
+  .legend .n-concept { fill: var(--c-concept); }
+  .legend .n-term { fill: var(--c-term); }
+  .legend .n-source { fill: var(--c-source); }
+  .legend .e-ref { stroke: var(--c-asset); stroke-width: 2; }
+  .legend .e-lin { stroke: var(--c-lineage); stroke-width: 2; stroke-dasharray: 5 3; }
+  .legend .e-map { stroke: var(--c-concept); stroke-width: 2; stroke-dasharray: 1.5 3; }
+  .legend .e-prop { stroke: var(--c-concept); stroke-width: 2; stroke-dasharray: 1.5 4; opacity: .5; }
+  .legend .e-struct { stroke: var(--line); stroke-width: 2; }
+  .legend .neo { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 2px solid; }
+  .neo-source { background: #ECB5C9; border-color: #DA7194; } .neo-asset { background: #4C8EDA; border-color: #2870C2; }
+  .neo-field { background: #8DCC93; border-color: #5DB665; } .neo-concept { background: #F79767; border-color: #F36924; }
+  .neo-term { background: #FFC454; border-color: #D7A013; }
+
+  aside { min-width: 0; overflow: auto; border-left: 1px solid var(--line); padding-block: 16px; padding-inline: 18px; }
+  aside h2 { font-size: 17px; margin: 2px 0 4px; font-weight: 600; overflow-wrap: anywhere; text-wrap: balance; }
+  aside h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 18px 0 6px; font-weight: 500; }
+  aside p { margin: 0 0 6px; }
+  .mono { font-family: var(--mono); }
+  .eyebrow { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 500; color: var(--card); }
+  .chip.asset { background: var(--c-asset); } .chip.field { background: var(--c-field); } .chip.concept { background: var(--c-concept); }
+  .chip.term { background: var(--c-term); } .chip.source { background: var(--c-source); }
+  .tag { display: inline-block; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+  .tag.pii { border-color: var(--c-source); color: var(--c-source); }
+  .tag.pk { border-color: var(--bar); color: var(--bar); }
+  .desc { color: var(--muted); }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0; font-size: 13px; }
+  dt { color: var(--muted); } dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .rows { display: grid; gap: 2px; font-size: 13px; }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .row .k { min-width: 0; overflow-wrap: anywhere; }
+  .row .m { color: var(--muted); font-size: 12px; text-align: right; white-space: nowrap; }
+  .link { background: none; border: 0; padding: 0; color: var(--bar); cursor: pointer; text-align: left; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+  .link:hover { text-decoration: underline; }
+  .edgegroup { margin-bottom: 8px; }
+  .edgegroup .lbl { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .edgegroup ul { list-style: none; margin: 2px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--line); }
+  .edgegroup li { padding: 2px 0; font-size: 13px; display: flex; gap: 6px; flex-wrap: wrap; align-items: baseline; }
+  .edgegroup li .dir { color: var(--muted); font-family: var(--mono); }
+  .edgegroup li .meta { color: var(--muted); font-size: 12px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .counts { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 8px 0 4px; }
+  .count { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--card); }
+  .count b { display: block; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .count span { font-size: 12px; color: var(--muted); }
+  .hint { font-size: 12px; color: var(--muted); }
+  .viewlist { margin: 0; padding-left: 18px; font-size: 13px; }
+  .viewlist li { margin-bottom: 4px; }
+  .viewlist b { font-weight: 600; }
+  .empty { padding: 40px 10px; color: var(--muted); max-width: 520px; }
+  .empty strong { display: block; color: var(--ink); font-size: 18px; margin-bottom: 6px; }
+
+  div.vis-tooltip { position: absolute; visibility: hidden; padding: 6px 9px; max-width: 320px; white-space: normal; font: 12px/1.4 var(--sans);
+                    color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+                    box-shadow: 0 4px 14px rgba(0,0,0,.12); pointer-events: none; z-index: 5; }
+  div.vis-network:focus { outline: none; }
+
+  @media (max-width: 760px) {
+    main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 46%); }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+    .search { margin-left: 0; width: 100%; }
+    .search input { width: 100%; max-width: none; }
+    .legend { font-size: 11px; gap: 3px 10px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="bar">
+  <h1>Knowledge graph <small id="wsname"></small></h1>
+  <button class="btn" id="reload" type="button" title="Fetch the graph again from the platform">Reload</button>
+  <div class="tabs" id="tabs" role="group" aria-label="View">
+    <button data-view="joins" aria-pressed="true">Tables &amp; joins</button>
+    <button data-view="lineage" aria-pressed="false">Lineage</button>
+    <button data-view="meanings" aria-pressed="false">Meanings</button>
+    <button data-view="ontology" aria-pressed="false">Ontology</button>
+    <button data-view="full" aria-pressed="false">Everything</button>
+    <button data-view="hood" aria-pressed="false" id="hoodTab" hidden>Neighborhood</button>
+  </div>
+  <div class="opts">
+    <label>style <select id="style"><option value="platform">Platform</option><option value="neo4j">Neo4j Browser</option></select></label>
+  </div>
+  <div class="opts" id="opt-lineage" hidden>
+    <label><input type="checkbox" id="columns"> column-level lineage</label>
+  </div>
+  <div class="opts" id="opt-meanings" hidden>
+    <label><input type="checkbox" id="withFields"> include columns</label>
+  </div>
+  <div class="opts" id="opt-hood" hidden>
+    <label>hops <select id="hops"><option value="1">1</option><option value="2">2</option></select></label>
+  </div>
+  <div class="opts" id="opt-full" hidden></div>
+  <div class="search">
+    <input id="q" list="names" placeholder="Find a table, column, concept…" autocomplete="off" aria-label="Find a node">
+    <datalist id="names"></datalist>
+    <button class="btn" id="fit" type="button" title="Fit the graph to the window">Fit</button>
+  </div>
+</header>
+
+<main>
+  <section id="graph" aria-label="Graph canvas">
+    <div id="net"></div>
+    <div id="status"></div>
+    <div class="legend" id="legend-neo" aria-label="Legend" hidden>
+      <span><i class="neo neo-source"></i>Source</span>
+      <span><i class="neo neo-asset"></i>Asset (table / file / document)</span>
+      <span><i class="neo neo-field"></i>Field (column / chunk)</span>
+      <span><i class="neo neo-concept"></i>Concept</span>
+      <span><i class="neo neo-term"></i>Term</span>
+      <span class="hint">edges carry the relationship type · double-click a node to expand it</span>
+    </div>
+    <div class="legend" id="legend-platform" aria-label="Legend">
+      <span><svg viewBox="0 0 22 14"><rect class="n-asset" x="2" y="2" width="18" height="10" rx="1"/></svg>table / file</span>
+      <span><svg viewBox="0 0 22 14"><rect class="n-view" x="2" y="2" width="18" height="10" rx="1"/></svg>view</span>
+      <span><svg viewBox="0 0 22 14"><circle class="n-field" cx="11" cy="7" r="4"/></svg>column</span>
+      <span><svg viewBox="0 0 22 14"><polygon class="n-concept" points="11,1 16.5,4 16.5,10 11,13 5.5,10 5.5,4"/></svg>concept</span>
+      <span><svg viewBox="0 0 22 14"><polygon class="n-term" points="11,1 17,13 5,13"/></svg>glossary term</span>
+      <span><svg viewBox="0 0 22 14"><polygon class="n-source" points="11,1 17,7 11,13 5,7"/></svg>source</span>
+      <span><svg viewBox="0 0 22 14"><line class="e-ref" x1="1" y1="7" x2="21" y2="7"/></svg>join key</span>
+      <span><svg viewBox="0 0 22 14"><line class="e-lin" x1="1" y1="7" x2="21" y2="7"/></svg>derived from</span>
+      <span><svg viewBox="0 0 22 14"><line class="e-map" x1="1" y1="7" x2="21" y2="7"/></svg>means</span>
+      <span><svg viewBox="0 0 22 14"><line class="e-prop" x1="1" y1="7" x2="21" y2="7"/></svg>proposed (in review)</span>
+      <span><svg viewBox="0 0 22 14"><line class="e-struct" x1="1" y1="7" x2="21" y2="7"/></svg>contains</span>
+    </div>
+  </section>
+  <aside id="panel" aria-live="polite"></aside>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.9/dist/vis-network.min.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const push = (m, k, v) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
+  const fieldName = urn => urn.split(':').pop().split('.').pop();
+  let WS = '';  // set once the shell has resolved the workspace (?ws=, else the first one the person can see)
+
+  const EDGE_LABELS = ['HAS_ASSET', 'HAS_FIELD', 'REFERENCES', 'DERIVED_FROM', 'MAPPED_TO', 'PROPOSED', 'HAS_ATTRIBUTE', 'RELATED_TO', 'DEFINES', 'MENTIONS'];
+  const NODE_LABELS = ['Source', 'Asset', 'Field', 'Concept', 'Term'];
+  const EDGE_WORDS = { HAS_ASSET: 'contains', HAS_FIELD: 'has column', REFERENCES: 'references (join key)', DERIVED_FROM: 'derived from',
+    MAPPED_TO: 'means', PROPOSED: 'proposed meaning (in review)', HAS_ATTRIBUTE: 'has attribute', RELATED_TO: 'related to',
+    DEFINES: 'defines', MENTIONS: 'mentions' };
+
+  // ---- data (filled by load()) --------------------------------------------------------------
+  let RAW = { workspace: '', generated_at: '', nodes: [], edges: [] };
+  let N = new Map(), E = [], OUT = new Map(), IN = new Map(), parentOf = new Map(), sourceOf = new Map(), byName = new Map();
+
+  function index(data) {
+    RAW = data; N = new Map(data.nodes.map(n => [n.id, n])); E = data.edges;
+    OUT = new Map(); IN = new Map(); parentOf = new Map(); sourceOf = new Map(); byName = new Map();
+    E.forEach((e, i) => { e.i = i; push(OUT, e.s, e); push(IN, e.t, e);
+      if (e.l === 'HAS_FIELD') parentOf.set(e.t, e.s); if (e.l === 'HAS_ASSET') sourceOf.set(e.t, e.s); });
+    const dl = $('names'); dl.innerHTML = '';
+    data.nodes.slice().sort((a, b) => fullName(a).localeCompare(fullName(b))).forEach(n => {
+      const name = fullName(n); byName.set(name.toLowerCase(), n.id);
+      const o = document.createElement('option'); o.value = name; o.label = `${n.label} · ${kindWord(n)}`; dl.appendChild(o);
+    });
+  }
+
+  function clearGraph() {
+    if (network) { network.destroy(); network = null; nodesDS = edgesDS = null; }
+    RAW = { workspace: '', generated_at: '', nodes: [], edges: [] }; N = new Map(); E = [];
+    $('wsname').textContent = '';
+  }
+  async function load() {
+    const ws = WS;
+    const status = $('status'); status.classList.remove('error');
+    if (!ws) {
+      clearGraph(); status.textContent = 'No workspace';
+      panel.innerHTML = `<div class="empty"><strong>No workspace yet</strong><a href="/">Create a workspace</a> and connect a database; its graph appears here after the first pipeline run.</div>`;
+      return;
+    }
+    status.textContent = 'Loading…';
+    try {
+      index(await KP.api(`/v1/workspaces/${encodeURIComponent(ws)}/graph`));
+    } catch (e) {
+      clearGraph(); status.textContent = 'Load failed: ' + e.message; status.classList.add('error');
+      panel.innerHTML = `<div class="empty"><strong>Couldn't load the graph</strong>${esc(e.message)}. ${e.status === 404 ? 'Run the pipeline on the workspace page first.' : e.status === 403 ? 'Your role does not allow reading this workspace.' : 'Press Reload to try again.'}</div>`;
+      return;
+    }
+    if (typeof vis === 'undefined') {
+      status.textContent = 'Drawing library did not load'; status.classList.add('error');
+      panel.innerHTML = `<div class="empty"><strong>Drawing library did not load</strong>The page fetches vis-network from cdnjs.cloudflare.com. Check that this browser can reach the internet, then press Reload.</div>`;
+      return;
+    }
+    $('wsname').textContent = `${RAW.workspace} · ${RAW.nodes.length} vertices · ${RAW.edges.length} edges`;
+    state.selected = null; state.center = null;
+    setView(state.view);
+  }
+
+  // ---- names -------------------------------------------------------------------------------
+  function shortName(n) {
+    const p = n.props;
+    if (n.label === 'Concept') return p.concept_kind === 'attribute' ? p.concept_id.split('.')[1] : p.name;
+    return p.name;
+  }
+  function fullName(n) {
+    const p = n.props;
+    if (n.label === 'Field') { const a = N.get(parentOf.get(n.id)); return (a ? a.props.name + '.' : '') + p.name; }
+    if (n.label === 'Concept') return p.concept_id;
+    return p.name;
+  }
+  function kindWord(n) {
+    const p = n.props;
+    if (n.label === 'Asset') return p.asset_type;
+    if (n.label === 'Field') return p.kind === 'chunk' ? 'text chunk' : (p.data_type || 'column').toLowerCase();
+    if (n.label === 'Concept') return p.concept_kind + (p.is_key ? ' · key' : '');
+    if (n.label === 'Source') return p.source_type + ' source';
+    return 'glossary term';
+  }
+  function acceptedMapping(id) {
+    let best = null;
+    for (const e of OUT.get(id) || []) if (e.l === 'MAPPED_TO' && (!best || (e.p.confidence || 0) > (best.p.confidence || 0))) best = e;
+    return best;
+  }
+  function proposal(id) { return (OUT.get(id) || []).find(e => e.l === 'PROPOSED') || null; }
+
+  // ---- theme tokens -------------------------------------------------------------------------
+  function T() {
+    const cs = getComputedStyle(document.documentElement); const g = k => cs.getPropertyValue(k).trim();
+    return { ink: g('--ink'), muted: g('--muted'), card: g('--card'), line: g('--line'), bar: g('--bar'), focus: g('--focus'),
+      Asset: g('--c-asset'), Concept: g('--c-concept'), Field: g('--c-field'), Term: g('--c-term'), Source: g('--c-source'), lineage: g('--c-lineage') };
+  }
+
+  // ---- tooltips -----------------------------------------------------------------------------
+  function tipEl(html) { const d = document.createElement('div'); d.innerHTML = html; return d; }
+  function nodeTip(n) {
+    const p = n.props; let h = `<b class="mono">${esc(fullName(n))}</b><br><span class="desc">${esc(n.label)} · ${esc(kindWord(n))}</span>`;
+    if (p.business_name) h += `<br>${esc(p.business_name)}`;
+    const m = acceptedMapping(n.id); if (m && N.get(m.t)) h += `<br><span class="desc">means</span> ${esc(N.get(m.t).props.concept_id)}`;
+    if (n.label === 'Term') h += `<br>${esc(p.definition)}`;
+    return tipEl(h);
+  }
+  function edgeTip(e) {
+    const bits = [EDGE_WORDS[e.l] || e.l];
+    if (e.members) bits.push(e.members.map(m => `${esc(fullName(N.get(m.s)))} = ${esc(fullName(N.get(m.t)))}`).join('<br>'));
+    const p = e.p || {};
+    const meta = ['origin', 'confidence', 'status', 'method', 'relation', 'score'].filter(k => p[k] !== undefined).map(k => `${k} ${esc(p[k])}`);
+    if (p.transform) meta.push(`transform <span class="mono">${esc(p.transform)}</span>`);
+    if (meta.length) bits.push(`<span class="desc">${meta.join(' · ')}</span>`);
+    return tipEl(bits.join('<br>'));
+  }
+
+  // ---- styling ------------------------------------------------------------------------------
+  const SHAPE = { Source: 'diamond', Asset: 'box', Field: 'dot', Concept: 'hexagon', Term: 'triangle' };
+  const NEO = { Source: ['#ECB5C9', '#DA7194', '#2A2C34'], Asset: ['#4C8EDA', '#2870C2', '#FFFFFF'], Field: ['#8DCC93', '#5DB665', '#2A2C34'],
+    Concept: ['#F79767', '#F36924', '#FFFFFF'], Term: ['#FFC454', '#D7A013', '#2A2C34'] };
+  function neoNode(n, t, fullLabels) {
+    const [bg, border, text] = NEO[n.label]; const p = n.props;
+    const raw = fullLabels ? fullName(n) : shortName(n); const label = raw.length > 15 ? raw.slice(0, 14) + '…' : raw;
+    const big = n.label === 'Asset' || n.label === 'Source' || (n.label === 'Concept' && p.concept_kind === 'entity');
+    const d = big ? 66 : 50;
+    return { id: n.id, label, shape: 'circle', borderWidth: 2, borderWidthSelected: 4,
+      color: { background: bg, border, highlight: { background: bg, border: t.ink }, hover: { background: bg, border: t.ink } },
+      widthConstraint: { minimum: d, maximum: d }, heightConstraint: { minimum: d },
+      font: { color: text, face: 'Instrument Sans', size: big ? 11 : 10 }, title: nodeTip(n) };
+  }
+  function styleNode(n, t, fullLabels) {
+    if (state.style === 'neo4j') return neoNode(n, t, fullLabels);
+    const col = t[n.label], p = n.props;
+    const o = { id: n.id, label: fullLabels ? fullName(n) : shortName(n), shape: SHAPE[n.label], borderWidth: 2, borderWidthSelected: 3,
+      color: { background: col, border: col, highlight: { background: col, border: t.ink }, hover: { background: col, border: t.ink } },
+      font: { color: t.ink, face: 'Instrument Sans', size: 13 }, title: nodeTip(n) };
+    if (n.label === 'Asset') {
+      o.color.background = t.card; o.color.highlight.background = t.focus; o.color.hover.background = t.focus;
+      o.margin = { top: 7, bottom: 7, left: 10, right: 10 }; o.font.face = 'JetBrains Mono'; o.font.size = 13;
+      if (p.asset_type === 'view') o.shapeProperties = { borderDashes: [6, 3] };
+      if (p.asset_type === 'document') o.shapeProperties = { borderRadius: 14 };
+    } else if (n.label === 'Field') {
+      o.size = 7; o.font.size = 11; o.font.color = t.muted; o.font.face = 'JetBrains Mono';
+      if (p.sensitivity === 'pii') { o.color.border = t.Source; o.borderWidth = 3; }
+    } else if (n.label === 'Concept') {
+      const ent = p.concept_kind === 'entity'; o.size = ent ? 16 : 8; o.font.size = ent ? 13 : 11; if (!ent) o.font.color = t.muted;
+    } else if (n.label === 'Term') { o.size = 11; o.font.size = 11; o.font.color = t.muted; }
+    else if (n.label === 'Source') { o.size = 18; }
+    return o;
+  }
+  function edgeBase(l, t) {
+    switch (l) {
+      case 'REFERENCES': return { color: t.Asset, width: 2, arrow: true };
+      case 'DERIVED_FROM': return { color: t.lineage, width: 2, dashes: [8, 5], arrow: true };
+      case 'MAPPED_TO': return { color: t.Concept, width: 1.6, dashes: [2, 4], arrow: true };
+      case 'PROPOSED': return { color: t.Concept, width: 1.6, dashes: [2, 6], arrow: true, opacity: 0.45 };
+      case 'DEFINES': return { color: t.Term, width: 1.6, arrow: true };
+      case 'MENTIONS': return { color: t.muted, width: 1, dashes: [2, 4], arrow: true, opacity: 0.6 };
+      case 'RELATED_TO': return { color: t.muted, width: 1.6, arrow: true };
+      case 'HAS_ATTRIBUTE': return { color: t.line, width: 1.5, arrow: true };
+      default: return { color: t.line, width: 1.2, arrow: false };
+    }
+  }
+  const baseOpacity = new Map();
+  function styleEdge(e, t, label) {
+    const id = 'e' + e.i;
+    if (state.style === 'neo4j') {
+      baseOpacity.set(id, 1);
+      return { id, from: e.s, to: e.t, width: e.l === 'REFERENCES' || e.l === 'DERIVED_FROM' ? 2 : 1, dashes: e.l === 'PROPOSED' ? [4, 4] : false,
+        color: { color: '#A5ABB6', highlight: t.ink, hover: t.ink, opacity: 1 }, arrows: { to: { enabled: true, scaleFactor: 0.7 } }, smooth: false,
+        label: e.l, font: { color: t.muted, size: 9, face: 'Instrument Sans', background: t.card, strokeWidth: 0, align: 'middle' }, title: edgeTip(e) };
+    }
+    const b = edgeBase(e.l, t); baseOpacity.set(id, b.opacity ?? 1);
+    const o = { id, from: e.s, to: e.t, width: b.width, dashes: b.dashes || false,
+      color: { color: b.color, highlight: t.ink, hover: t.ink, opacity: b.opacity ?? 1 },
+      arrows: { to: { enabled: !!b.arrow, scaleFactor: 0.6 } }, smooth: { type: 'continuous', roundness: 0.4 }, title: edgeTip(e),
+      font: { color: t.muted, size: 10, face: 'JetBrains Mono', background: t.card, strokeWidth: 0 } };
+    if (e.l === 'REFERENCES' && e.p.origin === 'inferred') o.dashes = [10, 6];
+    if (label) o.label = label;
+    return o;
+  }
+
+  // ---- views --------------------------------------------------------------------------------
+  function collapsedRefs() {
+    const m = new Map();
+    for (const e of E) {
+      if (e.l !== 'REFERENCES') continue;
+      const a = parentOf.get(e.s), b = parentOf.get(e.t); if (!a || !b) continue;
+      const k = a + '|' + b; let g = m.get(k);
+      if (!g) { g = { i: 'j' + m.size, s: a, t: b, l: 'REFERENCES', members: [], p: {} }; m.set(k, g); }
+      g.members.push(e);
+    }
+    for (const g of m.values()) {
+      const origins = new Set(g.members.map(x => x.p.origin));
+      g.p.origin = origins.has('declared') ? 'declared' : origins.has('reviewed') ? 'reviewed' : 'inferred';
+      g.p.confidence = Math.min(...g.members.map(x => x.p.confidence ?? 1));
+    }
+    return [...m.values()];
+  }
+  function shortTransform(s) { s = String(s || ''); return s.length > 34 ? s.slice(0, 32) + '…' : s; }
+
+  const VIEWS = {
+    joins: {
+      hint: 'Tables, files and documents by source. Edges are join keys (solid = declared in the database, dashed = inferred from the data).',
+      build() {
+        const nodes = RAW.nodes.filter(n => n.label === 'Source' || n.label === 'Asset');
+        const edges = E.filter(e => e.l === 'HAS_ASSET').concat(collapsedRefs());
+        return { nodes, edges, label: e => e.members ? e.members.map(m => `${fieldName(m.s)} = ${fieldName(m.t)}`).join('\n') : '' };
+      }
+    },
+    lineage: {
+      hint: 'Where views and reports come from. Origins on the left, derived assets on the right. Column-level lineage shows the SQL expression on each edge.',
+      hierarchical: true,
+      build(o) {
+        const lin = E.filter(e => e.l === 'DERIVED_FROM');
+        const assetLevel = lin.filter(e => N.get(e.s).label === 'Asset');
+        const use = o.columns ? lin : assetLevel;
+        const ids = new Set(); use.forEach(e => { ids.add(e.s); ids.add(e.t); });
+        return { nodes: [...ids].map(id => N.get(id)), edges: use, fullLabels: true,
+          label: e => N.get(e.s).label === 'Field' ? shortTransform(e.p.transform) : '' };
+      }
+    },
+    meanings: {
+      hint: 'Which business entity each table represents (dotted = accepted mapping, faint dotted = waiting for a steward). Tick "include columns" to see column meanings too.',
+      build(o) {
+        const edges = E.filter(e => (e.l === 'MAPPED_TO' || e.l === 'PROPOSED') && N.get(e.s) && N.get(e.t)
+          && (o.withFields || N.get(e.s).label === 'Asset'));
+        const ids = new Set(); edges.forEach(e => { ids.add(e.s); ids.add(e.t); });
+        RAW.nodes.forEach(n => { if (n.label === 'Asset' && n.props.asset_type !== 'document') ids.add(n.id); });
+        let all = edges;
+        if (o.withFields) { const hf = E.filter(e => e.l === 'HAS_FIELD' && ids.has(e.t)); all = all.concat(hf); hf.forEach(e => ids.add(e.s)); }
+        return { nodes: [...ids].map(id => N.get(id)), edges: all };
+      }
+    },
+    ontology: {
+      hint: 'The domain pack: entities (large), their attributes (small), relations between entities, and glossary terms that define concepts.',
+      build() {
+        const nodes = RAW.nodes.filter(n => n.label === 'Concept' || n.label === 'Term');
+        const edges = E.filter(e => e.l === 'HAS_ATTRIBUTE' || e.l === 'RELATED_TO' || e.l === 'DEFINES');
+        return { nodes, edges, label: e => e.l === 'RELATED_TO' ? e.p.relation : '' };
+      }
+    },
+    full: {
+      hint: 'Every vertex and edge in the workspace. Use the checkboxes to thin it out.',
+      build(o) {
+        const nodes = RAW.nodes.filter(n => o.nodeOn.has(n.label));
+        const ids = new Set(nodes.map(n => n.id));
+        const edges = E.filter(e => o.edgeOn.has(e.l) && ids.has(e.s) && ids.has(e.t));
+        return { nodes, edges };
+      }
+    },
+    hood: {
+      hint: 'Everything connected to the selected node within the chosen number of hops.',
+      build(o) {
+        const seen = new Set([o.center]); let frontier = [o.center];
+        for (let h = 0; h < o.hops; h++) {
+          const next = [];
+          for (const id of frontier) for (const e of (OUT.get(id) || []).concat(IN.get(id) || [])) {
+            const other = e.s === id ? e.t : e.s; if (!seen.has(other) && N.has(other)) { seen.add(other); next.push(other); }
+          }
+          frontier = next;
+        }
+        const edges = E.filter(e => seen.has(e.s) && seen.has(e.t));
+        return { nodes: [...seen].map(id => N.get(id)), edges, fullLabels: true,
+          label: e => e.l === 'DERIVED_FROM' ? shortTransform(e.p.transform) : e.l === 'RELATED_TO' ? e.p.relation : '' };
+      }
+    }
+  };
+
+  // ---- state & drawing ----------------------------------------------------------------------
+  const state = { view: 'joins', style: 'platform', columns: false, withFields: false, hops: 1, center: null, selected: null,
+    nodeOn: new Set(NODE_LABELS), edgeOn: new Set(EDGE_LABELS) };
+  let network = null, nodesDS = null, edgesDS = null, current = { nodes: [], edges: [] };
+
+  function draw() {
+    const t = T(); const v = VIEWS[state.view]; const built = v.build(state);
+    current = built;
+    nodesDS = new vis.DataSet(built.nodes.map(n => styleNode(n, t, built.fullLabels)));
+    edgesDS = new vis.DataSet(built.edges.map(e => styleEdge(e, t, built.label ? built.label(e) : '')));
+    const options = {
+      autoResize: true,
+      interaction: { hover: true, tooltipDelay: 120, multiselect: false, navigationButtons: false, zoomSpeed: 0.8 },
+      nodes: { chosen: true }, edges: { chosen: true, selectionWidth: 1.5, hoverWidth: 1.5 },
+      layout: v.hierarchical
+        ? { hierarchical: { enabled: true, direction: 'RL', sortMethod: 'directed', levelSeparation: 300, nodeSpacing: 46, treeSpacing: 80, shakeTowards: 'roots' } }
+        : { improvedLayout: built.nodes.length < 160, randomSeed: 7 },
+      physics: v.hierarchical ? false : {
+        solver: 'barnesHut',
+        barnesHut: { gravitationalConstant: -5200, springLength: 130, springConstant: 0.035, damping: 0.3, avoidOverlap: 0.35 },
+        stabilization: { enabled: true, iterations: built.nodes.length > 160 ? 250 : 400, fit: true }
+      }
+    };
+    if (network) network.destroy();
+    network = new vis.Network($('net'), { nodes: nodesDS, edges: edgesDS }, options);
+    $('status').textContent = `${built.nodes.length} nodes · ${built.edges.length} edges`;
+    if (!v.hierarchical) network.once('stabilizationIterationsDone', () => { network.setOptions({ physics: false }); network.fit({ animation: false }); });
+    else network.fit({ animation: false });
+    network.on('doubleClick', ev => { if (ev.nodes[0]) expand(ev.nodes[0]); });
+    network.on('selectNode', ev => select(ev.nodes[0]));
+    network.on('deselectNode', () => { if (!network.getSelectedNodes().length) select(null); });
+    network.on('selectEdge', ev => {
+      if (network.getSelectedNodes().length) return;
+      const e = edgeDataById(ev.edges[0]); if (e) renderEdge(e);
+    });
+    network.on('deselectEdge', () => { if (!network.getSelectedNodes().length && !network.getSelectedEdges().length) select(null); });
+    if (document.fonts) document.fonts.ready.then(() => network && network.redraw());
+    if (state.selected && nodesDS.get(state.selected)) { network.selectNodes([state.selected]); select(state.selected); }
+    else select(null);
+  }
+  function expand(id) {
+    if (!nodesDS || !nodesDS.get(id)) return;
+    const have = new Set(nodesDS.getIds()); const t = T(); const added = [];
+    for (const e of (OUT.get(id) || []).concat(IN.get(id) || [])) {
+      const other = e.s === id ? e.t : e.s;
+      if (!have.has(other) && N.has(other)) { have.add(other); added.push(N.get(other)); }
+    }
+    if (!added.length) { $('status').textContent = 'Nothing more to expand from ' + fullName(N.get(id)); return; }
+    const newEdges = E.filter(e => have.has(e.s) && have.has(e.t) && !edgesDS.get('e' + e.i));
+    current.nodes.push(...added); current.edges.push(...newEdges);
+    const pos = network.getPositions([id])[id] || { x: 0, y: 0 };
+    nodesDS.add(added.map((n, k) => { const a = (2 * Math.PI * k) / added.length;
+      return { ...styleNode(n, t, current.fullLabels), x: pos.x + 150 * Math.cos(a), y: pos.y + 150 * Math.sin(a) }; }));
+    edgesDS.add(newEdges.map(e => styleEdge(e, t, current.label ? current.label(e) : '')));
+    network.setOptions({ physics: { enabled: true } });
+    network.once('stabilized', () => network.setOptions({ physics: false }));
+    network.stabilize(reduced ? 60 : 180);
+    $('status').textContent = `${nodesDS.length} nodes · ${edgesDS.length} edges`;
+    if (state.selected) dim(state.selected);
+  }
+  function edgeDataById(id) {
+    if (!id) return null; const key = id.slice(1);
+    return current.edges.find(e => String(e.i) === key) || null;
+  }
+  function restyle() {
+    if (!network) return; const t = T();
+    nodesDS.update(current.nodes.map(n => styleNode(n, t, current.fullLabels)));
+    edgesDS.update(current.edges.map(e => styleEdge(e, t, current.label ? current.label(e) : '')));
+    if (state.selected) dim(state.selected);
+  }
+  function dim(id) {
+    const keep = new Set([id]);
+    const nIds = nodesDS.getIds(), eIds = edgesDS.getIds();
+    for (const eid of eIds) { const e = edgesDS.get(eid); if (e.from === id || e.to === id) { keep.add(e.from); keep.add(e.to); } }
+    nodesDS.update(nIds.map(n => ({ id: n, opacity: keep.has(n) ? 1 : 0.22 })));
+    edgesDS.update(eIds.map(eid => { const e = edgesDS.get(eid); const on = e.from === id || e.to === id;
+      return { id: eid, color: { ...e.color, opacity: on ? baseOpacity.get(eid) : 0.12 } }; }));
+  }
+  function undim() {
+    nodesDS.update(nodesDS.getIds().map(n => ({ id: n, opacity: 1 })));
+    edgesDS.update(edgesDS.getIds().map(eid => { const e = edgesDS.get(eid); return { id: eid, color: { ...e.color, opacity: baseOpacity.get(eid) } }; }));
+  }
+  function select(id) {
+    state.selected = id;
+    if (id) { dim(id); renderNode(id); } else { if (nodesDS) undim(); renderSummary(); }
+  }
+  function go(id) {
+    if (!N.has(id)) return;
+    if (!nodesDS || !nodesDS.get(id)) { state.center = id; state.hops = +$('hops').value || 1; setView('hood'); }
+    network.selectNodes([id]); select(id);
+    network.focus(id, { scale: Math.max(network.getScale(), 0.9), animation: reduced ? false : { duration: 500, easingFunction: 'easeInOutQuad' } });
+  }
+  function setView(view) {
+    state.view = view;
+    document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+    $('hoodTab').hidden = !state.center;
+    for (const k of ['lineage', 'meanings', 'hood', 'full']) $('opt-' + k).hidden = view !== k;
+    draw();
+  }
+
+  // ---- inspector ----------------------------------------------------------------------------
+  const panel = $('panel');
+  function chip(n) { return `<span class="chip ${n.label.toLowerCase()}">${n.label}</span>`; }
+  function nodeLink(id, extra) { const n = N.get(id); return n ? `<button class="link" data-go="${esc(id)}">${esc(fullName(n))}</button>${extra || ''}` : esc(id); }
+  function pct(x) { return x === undefined ? '' : Math.round(x * 100) + '%'; }
+
+  function renderSummary() {
+    const nc = {}, ec = {}; RAW.nodes.forEach(n => nc[n.label] = (nc[n.label] || 0) + 1); E.forEach(e => ec[e.l] = (ec[e.l] || 0) + 1);
+    const v = VIEWS[state.view];
+    const title = v === VIEWS.hood && N.get(state.center) ? 'Neighborhood of ' + fullName(N.get(state.center))
+      : document.querySelector('#tabs button[aria-pressed="true"]').textContent;
+    panel.innerHTML = `
+      <div class="eyebrow">Workspace <b class="mono">${esc(RAW.workspace)}</b> · fetched ${esc(String(RAW.generated_at).replace('T', ' ').slice(0, 16))} UTC</div>
+      <h2>${esc(title)}</h2>
+      <p class="desc">${esc(v.hint)}</p>
+      <h3>In the graph</h3>
+      <div class="counts">
+        ${NODE_LABELS.map(l => `<div class="count"><b>${nc[l] || 0}</b><span>${l === 'Asset' ? 'tables / files / docs' : l === 'Field' ? 'columns / chunks' : l.toLowerCase() + 's'}</span></div>`).join('')}
+      </div>
+      <div class="counts">
+        <div class="count"><b>${ec.REFERENCES || 0}</b><span>join keys</span></div>
+        <div class="count"><b>${ec.DERIVED_FROM || 0}</b><span>lineage edges</span></div>
+        <div class="count"><b>${ec.MAPPED_TO || 0}</b><span>accepted meanings</span></div>
+        <div class="count"><b>${ec.PROPOSED || 0}</b><span>awaiting review</span></div>
+      </div>
+      <h3>Views</h3>
+      <ul class="viewlist">
+        <li><b>Tables &amp; joins</b>: how tables, files and documents connect through keys.</li>
+        <li><b>Lineage</b>: views and reports traced back to their source tables, down to column expressions.</li>
+        <li><b>Meanings</b>: which business entity each table maps to, and what is still waiting for a steward.</li>
+        <li><b>Ontology</b>: the installed domain pack.</li>
+        <li><b>Everything</b>: the raw graph with filters.</li>
+      </ul>
+      <h3>Tips</h3>
+      <p class="hint">Click a node to inspect it and dim everything unrelated. Double-click a node to pull in its neighbours. Click a column or concept in the inspector to jump to it; if it is not in the current view the graph switches to its neighborhood. Scroll to zoom, drag to pan. Hover an edge for its origin, confidence and SQL expression. Press Reload after a pipeline run or a review decision.</p>`;
+  }
+
+  function renderEdge(e) {
+    const s = N.get(e.s), t = N.get(e.t);
+    let h = `<div class="eyebrow"><span class="tag">edge</span> ${esc(EDGE_WORDS[e.l] || e.l)}</div>
+      <h2>${esc(fullName(s))} <span class="desc">→</span> ${esc(fullName(t))}</h2>`;
+    if (e.members) {
+      h += `<h3>Join conditions</h3><div class="rows">` + e.members.map(m => `<div class="row"><span class="k mono">${esc(fullName(N.get(m.s)))} = ${esc(fullName(N.get(m.t)))}</span><span class="m">${esc(m.p.origin)} · ${pct(m.p.confidence)}</span></div>`).join('') + `</div>`;
+    } else {
+      const rows = Object.entries(e.p || {}).filter(([k]) => k !== 'signals').map(([k, v]) => `<dt>${esc(k)}</dt><dd class="${k === 'transform' ? 'mono' : ''}">${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</dd>`);
+      if (rows.length) h += `<h3>Properties</h3><dl>${rows.join('')}</dl>`;
+      if (e.p && e.p.signals) h += `<h3>Evidence</h3><dl>${Object.entries(e.p.signals).map(([k, v]) => `<dt>${esc(k.replace(/_/g, ' '))}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+    }
+    h += `<div class="actions">${nodeLink(e.s)} <span class="desc">·</span> ${nodeLink(e.t)}</div>`;
+    panel.innerHTML = h;
+  }
+
+  function renderNode(id) {
+    const n = N.get(id), p = n.props;
+    const src = n.label === 'Asset' ? N.get(sourceOf.get(id)) : n.label === 'Field' ? N.get(sourceOf.get(parentOf.get(id))) : null;
+    let h = `<div class="eyebrow">${chip(n)} <span>${esc(kindWord(n))}</span>${src ? ` <span>· source <b class="mono">${esc(src.props.name)}</b></span>` : ''}</div>
+      <h2 class="mono">${esc(fullName(n))}</h2>`;
+    if (p.business_name && p.business_name !== p.name) h += `<p><b>${esc(p.business_name)}</b></p>`;
+    if (p.description) h += `<p class="desc">${esc(p.description)}</p>`;
+    if (p.definition) h += `<p>${esc(p.definition)}</p>`;
+    if (p.text) h += `<p class="desc">${esc(p.text)}${p.text.length >= 320 ? '…' : ''}</p>`;
+
+    const rows = [];
+    if (n.label === 'Field' && p.kind !== 'chunk') {
+      rows.push(['type', esc(p.data_type || '?')]);
+      const tags = []; if (p.is_primary_key) tags.push('<span class="tag pk">primary key</span>'); if (p.sensitivity === 'pii') tags.push('<span class="tag pii">personal data</span>');
+      if (tags.length) rows.push(['flags', tags.join(' ')]);
+      if (p.pattern) rows.push(['value pattern', esc(p.pattern)]);
+      if (p.null_rate !== undefined) rows.push(['nulls', pct(p.null_rate)]);
+      if (p.distinct_ratio !== undefined) rows.push(['distinct', `${pct(p.distinct_ratio)} of ${esc(p.rows_sampled)} sampled`]);
+      if (p.top_values) rows.push(['sample values', `<span class="mono">${esc(p.top_values.join(', '))}</span>`]);
+      else if (p.sensitivity === 'pii') rows.push(['sample values', '<span class="desc">withheld for your role (personal data)</span>']);
+    }
+    if (n.label === 'Asset') { rows.push(['qualified name', `<span class="mono">${esc(p.qualified_name)}</span>`]); if (p.file) rows.push(['file', esc(p.file)]); }
+    if (n.label === 'Concept') { rows.push(['entity', esc(p.entity)]); if (p.synonyms) rows.push(['synonyms', esc(p.synonyms.join(', '))]); if (p.is_key) rows.push(['role', 'key attribute']); rows.push(['pack', esc(p.pack)]); }
+    if (n.label === 'Source') { rows.push(['type', esc(p.source_type)]); if (p.dialect) rows.push(['dialect', esc(p.dialect)]); if (p.path) rows.push(['path', `<span class="mono">${esc(p.path)}</span>`]); }
+    if (rows.length) h += `<h3>Details</h3><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+
+    if (n.label === 'Asset' || n.label === 'Field') {
+      const m = acceptedMapping(id), pr = proposal(id);
+      h += `<h3>Business meaning</h3>`;
+      if (m) h += `<p>${nodeLink(m.t)} <span class="desc">· ${esc(m.p.status === 'approved' ? 'approved by ' + (m.p.reviewer || 'a steward') : 'auto-accepted')} · ${pct(m.p.confidence)}</span></p>`;
+      if (pr) h += `<p>${nodeLink(pr.t)} <span class="desc">· proposed, waiting for review · ${pct(pr.p.confidence)}</span></p>`;
+      if (!m && !pr) h += `<p class="desc">none</p>`;
+      if (m && m.p.signals) h += `<p class="hint">evidence: ${esc(Object.entries(m.p.signals).map(([k, v]) => `${k.replace(/_/g, ' ')} ${v}`).join(', '))}</p>`;
+    }
+
+    if (n.label === 'Asset') {
+      const fields = (OUT.get(id) || []).filter(e => e.l === 'HAS_FIELD').map(e => N.get(e.t)).filter(Boolean).sort((a, b) => (a.props.ordinal || 0) - (b.props.ordinal || 0));
+      h += `<h3>${p.asset_type === 'document' ? 'Chunks' : 'Columns'} (${fields.length})</h3><div class="rows">` + fields.map(f => {
+        const m = acceptedMapping(f.id), pr = proposal(f.id);
+        const meaning = m && N.get(m.t) ? esc(N.get(m.t).props.concept_id) : pr && N.get(pr.t) ? `<span class="desc">${esc(N.get(pr.t).props.concept_id)}?</span>` : '';
+        const flags = (f.props.is_primary_key ? ' <span class="tag pk">pk</span>' : '') + (f.props.sensitivity === 'pii' ? ' <span class="tag pii">pii</span>' : '');
+        return `<div class="row"><span class="k"><button class="link" data-go="${esc(f.id)}">${esc(f.props.name)}</button>${flags}</span><span class="m">${meaning}</span></div>`;
+      }).join('') + `</div>`;
+    }
+
+    const groups = [];
+    for (const l of EDGE_LABELS) {
+      if (l === 'HAS_FIELD' && n.label === 'Asset') continue;
+      const outs = (OUT.get(id) || []).filter(e => e.l === l), ins = (IN.get(id) || []).filter(e => e.l === l);
+      if (!outs.length && !ins.length) continue;
+      const item = (e, dir) => { const other = dir === '→' ? e.t : e.s; const meta = [];
+        if (e.p.origin) meta.push(e.p.origin); if (e.p.confidence !== undefined && l !== 'MAPPED_TO') meta.push(pct(e.p.confidence));
+        if (e.p.status && l === 'MAPPED_TO') meta.push(e.p.status.replace('_', ' ')); if (e.p.relation) meta.push(e.p.relation);
+        if (e.p.transform) meta.push(`<span class="mono">${esc(e.p.transform)}</span>`); if (e.p.score !== undefined) meta.push('score ' + e.p.score);
+        return `<li><span class="dir">${dir}</span>${nodeLink(other)}${meta.length ? `<span class="meta">${meta.join(' · ')}</span>` : ''}</li>`; };
+      groups.push(`<div class="edgegroup"><span class="lbl">${esc(l)}</span> <span class="hint">${esc(EDGE_WORDS[l])}</span><ul>${outs.map(e => item(e, '→')).join('')}${ins.map(e => item(e, '←')).join('')}</ul></div>`);
+    }
+    if (groups.length) h += `<h3>Connections</h3>` + groups.join('');
+    h += `<div class="actions"><button class="btn" data-expand="${esc(id)}">Expand neighbors</button><button class="btn" data-hood="${esc(id)}" data-hops="1">Neighborhood (1 hop)</button><button class="btn" data-hood="${esc(id)}" data-hops="2">2 hops</button></div>`;
+    panel.innerHTML = h;
+  }
+
+  panel.addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.go) go(b.dataset.go);
+    else if (b.dataset.expand) expand(b.dataset.expand);
+    else if (b.dataset.hood) { state.center = b.dataset.hood; state.hops = +b.dataset.hops; $('hops').value = String(state.hops); state.selected = b.dataset.hood; setView('hood'); }
+  });
+
+  // ---- controls -----------------------------------------------------------------------------
+  $('tabs').addEventListener('click', ev => { const b = ev.target.closest('button[data-view]'); if (b && RAW.nodes.length) { state.selected = null; setView(b.dataset.view); } });
+  $('style').addEventListener('change', ev => {
+    state.style = ev.target.value;
+    $('legend-neo').hidden = state.style !== 'neo4j'; $('legend-platform').hidden = state.style === 'neo4j';
+    if (RAW.nodes.length) draw();
+  });
+  const redraw = () => { if (RAW.nodes.length) draw(); };
+  $('columns').addEventListener('change', ev => { state.columns = ev.target.checked; redraw(); });
+  $('withFields').addEventListener('change', ev => { state.withFields = ev.target.checked; redraw(); });
+  $('hops').addEventListener('change', ev => { state.hops = +ev.target.value; redraw(); });
+  $('fit').addEventListener('click', () => network && network.fit({ animation: !reduced }));
+  const optFull = $('opt-full');
+  optFull.innerHTML = `<span class="hint">nodes</span>` + NODE_LABELS.map(l => `<label><input type="checkbox" data-node="${l}" id="n-${l}" checked>${l}</label>`).join('')
+    + `<span class="hint">edges</span>` + EDGE_LABELS.map(l => `<label><input type="checkbox" data-edge="${l}" id="e-${l}" checked>${l}</label>`).join('');
+  optFull.addEventListener('change', ev => {
+    const i = ev.target; if (i.dataset.node) (i.checked ? state.nodeOn.add(i.dataset.node) : state.nodeOn.delete(i.dataset.node));
+    if (i.dataset.edge) (i.checked ? state.edgeOn.add(i.dataset.edge) : state.edgeOn.delete(i.dataset.edge));
+    redraw();
+  });
+  function find() {
+    const q = $('q').value.trim().toLowerCase(); if (!q) return;
+    let id = byName.get(q);
+    if (!id) { const k = [...byName.keys()].find(k => k.includes(q)); id = k ? byName.get(k) : null; }
+    if (id) go(id); else $('status').textContent = `No node matches "${$('q').value}"`;
+  }
+  $('q').addEventListener('change', find);
+  $('q').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); find(); } });
+  document.addEventListener('keydown', ev => {
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(ev.target.tagName)) return;
+    if (ev.key === 'Escape' && network) { network.unselectAll(); select(null); }
+    if (ev.key === '/') { ev.preventDefault(); $('q').focus(); }
+  });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', restyle);
+  new MutationObserver(restyle).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+  // ---- boot: the shell (sign-in check, theme, workspace switcher) and then the graph --------------
+  $('reload').addEventListener('click', load);
+  KP.mountShell({ active: 'graph' }).then(shell => {
+    WS = shell.ws;
+    if (shell.workspace) document.title = `Knowledge graph · ${shell.workspace.name || WS} · ${shell.appName}`;
+    load();
+  }).catch(e => { $('status').textContent = e.message || String(e); $('status').classList.add('error'); });
+})();
+</script>
+</body>
+</html>

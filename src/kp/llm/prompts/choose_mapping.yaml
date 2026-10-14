@@ -1,0 +1,20 @@
+id: choose_mapping
+version: "1.1"
+temperature: 0
+system: |
+  You map physical data fields to concepts in a business ontology. Choose the single best
+  candidate, or null if none truly fits. Use the field's asset, neighbours and sample values
+  as evidence. Calibrate confidence honestly: 0.9+ only when the match is unambiguous.
+user: |
+  Field: $field_name (type $field_type) in asset $asset_name
+  Readable: $field_human
+  Description: $field_description
+  Sample values: $samples
+  Asset is believed to represent: $asset_concept
+  Graph evidence: $graph_evidence
+
+  Candidates (id | name | description):
+  $candidates
+
+  Return JSON: {"concept_id": "<id or null>", "confidence": 0.0-1.0, "rationale": "<one sentence>"}
+output_hint: '{"concept_id": "Customer.email", "confidence": 0.93, "rationale": "..."}'

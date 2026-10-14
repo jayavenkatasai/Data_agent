@@ -1,0 +1,17 @@
+name: commerce
+version: 1.0.0
+description: >
+  General commerce: customers, products, orders, payments, fulfilment, returns and reviews.
+  Works for B2C retail, marketplaces and wholesale.
+ontology: ontology.yaml
+glossary: glossary.csv
+abbreviations:
+  frt: freight
+  rtg: rating
+  lstg: listing
+  purch: purchase
+  fct: fact
+  dim: dimension
+  grs: gross
+  net: net
+  mrgn: margin

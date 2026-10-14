@@ -1,0 +1,23 @@
+term,definition,concept
+Active member,A member whose account status is active because they hold at least one active subscription,Member.status
+Active subscription,A subscription that is currently billing and shipping; paused and cancelled subscriptions are not active,Subscription.status
+Churn,A subscription that was cancelled; churn is dated by the cancellation date,Subscription.cancel_date
+Churn rate,Subscriptions cancelled in a period divided by subscriptions active at the start of it,Subscription
+Monthly recurring revenue,Sum of the monthly price of all active subscriptions; the report view shows the realised figure billed per month,Subscription.monthly_price
+MRR,Short for monthly recurring revenue,SubscriptionSummary.mrr
+Dose,Amount of one ingredient delivered in one serving of a product,ProductIngredient.dose
+Upper limit,Tolerable upper intake level: the highest daily intake of a nutrient unlikely to cause harm in adults,Ingredient.upper_limit
+Daily value,Reference daily intake of a nutrient used to express doses as a percentage on labels,Ingredient.daily_value
+Serving,The number of capsules or scoops taken at one time; doses are stated per serving,Product.serving_size
+Hero ingredient,The headline ingredient a product is marketed on,ProductIngredient.is_hero
+Reorder rate,Members who placed more than one order divided by members who placed at least one,Order
+Average order value,Total order amount divided by the number of orders in the same period,Order.total_amount
+Revenue,Net line amount after discounts; cancelled orders are excluded and shipping fees are not revenue,OrderLine.net_amount
+Units shipped,Number of packs that left the fulfilment centre,Shipment.units_shipped
+Review score,Member rating of a product from 1 (worst) to 5 (best),Review.score
+Health goal,An outcome a member wants help with such as sleep or energy; chosen in the assessment and ranked by priority,HealthGoal
+Intake assessment,The onboarding questionnaire covering body measures lifestyle diet pregnancy and medications,Assessment
+Practitioner,The nutritionist or dietitian assigned to advise a member,Practitioner
+Billing cycle,How often a plan bills: monthly quarterly or annual,Plan.billing_cycle
+Paused subscription,A subscription the member suspended without cancelling; it does not bill or ship and does not count as active,Subscription.status
+Dosage form,Whether a product is a capsule softgel tablet gummy or powder,Product.form

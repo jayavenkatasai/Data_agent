@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knowledge · Knowledge Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js"></script>
+<style>
+  /* Knowledge: the metrics, entities and glossary of a workspace, and the report the model wrote while drafting. */
+  .counts { display: flex; flex-wrap: wrap; gap: 6px; }
+  section[role="tabpanel"] { display: grid; gap: 14px; min-width: 0; }
+  .tbl td.expr { font-family: var(--mono); font-size: 12px; max-width: 360px; overflow-wrap: anywhere; white-space: normal; }
+  .tbl td.wrap { white-space: normal; max-width: 320px; }
+  .ent summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; list-style: none; }
+  .ent summary::-webkit-details-marker { display: none; }
+  .ent summary::before { content: "▸"; color: var(--muted); font-size: 12px; }
+  .ent[open] summary::before { content: "▾"; }
+  .ent summary b { font-size: 15px; }
+  .ent .body { display: grid; gap: 10px; margin-top: 10px; }
+  .inline { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+  .inline .row { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+  .res { display: grid; gap: 6px; }
+  .res li { font-size: 13px; }
+  .md { line-height: 1.55; }
+  .md h2 { font-size: 18px; margin: 14px 0 4px; } .md h3 { font-size: 15px; margin: 12px 0 4px; text-transform: none; letter-spacing: 0; color: var(--ink); }
+  .md h4, .md h5, .md h6 { font-size: 14px; margin: 10px 0 2px; }
+  .md p { margin: 0 0 8px; } .md ul, .md ol { margin: 0 0 8px; padding-left: 22px; }
+  .md pre { margin: 0 0 10px; padding: 10px 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; font: 12.5px/1.5 var(--mono); }
+  .md code { font-family: var(--mono); font-size: 12.5px; background: var(--paper); padding: 0 4px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="head"><h1>Knowledge <small id="wsid"></small></h1><a class="btn" id="wsLink" href="#">Workspace</a></div>
+  <div class="counts" id="counts"></div>
+  <p class="help" id="status"><span class="spin"></span>Loading…</p>
+  <div id="body" hidden style="display:grid;gap:14px;min-width:0">
+    <div class="ktabs" role="tablist" aria-label="Knowledge sections">
+      <button type="button" role="tab" data-tab="metrics" aria-selected="true">Metrics</button>
+      <button type="button" role="tab" data-tab="entities" aria-selected="false">Entities</button>
+      <button type="button" role="tab" data-tab="glossary" aria-selected="false">Glossary</button>
+      <button type="button" role="tab" data-tab="report" aria-selected="false">Draft report</button>
+    </div>
+
+    <section id="tab-metrics" role="tabpanel">
+      <div class="card">
+        <div class="head"><h2>Metrics</h2><button class="btn" id="draftBtn" type="button">Draft metrics with the model</button><button class="btn primary" id="newMetric" type="button">Add metric</button></div>
+        <p class="help">A metric is a named expression over an entity, e.g. net revenue = sum of <code class="mono">{Order.net_amount}</code>. "Resolves" means every reference maps to a real column in at least one source.</p>
+        <div id="draftLive" hidden aria-live="polite"></div>
+        <div id="metricTable"></div>
+      </div>
+      <form class="card form" id="metricForm" hidden novalidate>
+        <h2 id="mfTitle">New metric</h2>
+        <div class="row">
+          <div class="f"><label for="mId"><span>Id <span class="req" aria-hidden="true">*</span><span class="hint">letters, digits, underscores</span></span></label><input id="mId" class="mono" required pattern="[A-Za-z][A-Za-z0-9_]*" placeholder="net_revenue" autocomplete="off" spellcheck="false"></div>
+          <div class="f"><label for="mName"><span>Name <span class="req" aria-hidden="true">*</span></span></label><input id="mName" required placeholder="Net revenue"></div>
+          <div class="f"><label for="mEntity"><span>Entity</span></label><select id="mEntity"></select></div>
+          <div class="f"><label for="mUnit"><span>Unit</span></label><input id="mUnit" placeholder="currency, count, ratio…" list="units"><datalist id="units"><option value="currency"><option value="count"><option value="ratio"><option value="days"></datalist></div>
+        </div>
+        <div class="f"><label for="mDesc"><span>Description</span></label><input id="mDesc" placeholder="What this number means and when to use it"></div>
+        <div class="f"><label for="mExpr"><span>Expression <span class="req" aria-hidden="true">*</span></span></label><textarea id="mExpr" class="mono" rows="3" required placeholder="SUM({Order.net_amount})"></textarea><span class="hint">References to attributes look like <code>{Order.net_amount}</code>; use SQL functions such as SUM, COUNT, AVG and CASE.</span></div>
+        <div class="f"><label for="mDims"><span>Dimensions <span class="hint">comma-separated attribute ids</span></span></label><input id="mDims" class="mono" list="attrIds" placeholder="Order.order_date, Product.category" autocomplete="off"><datalist id="attrIds"></datalist></div>
+        <div id="mResult"></div>
+        <div class="acts"><button class="btn" id="mValidate" type="button">Validate</button><button class="btn primary" id="mSave" type="submit">Save</button><button class="btn danger" id="mDelete" type="button" hidden>Delete</button><button class="btn" id="mCancel" type="button">Cancel</button></div>
+      </form>
+    </section>
+
+    <section id="tab-entities" role="tabpanel" hidden><div id="entities" style="display:grid;gap:12px"></div></section>
+
+    <section id="tab-glossary" role="tabpanel" hidden>
+      <div class="card">
+        <h2>Glossary</h2>
+        <div id="glossary"></div>
+        <form class="form" id="glossForm" novalidate>
+          <h3>Add a term</h3>
+          <div class="row">
+            <div class="f"><label for="gTerm"><span>Term <span class="req" aria-hidden="true">*</span></span></label><input id="gTerm" required placeholder="Net revenue"></div>
+            <div class="f"><label for="gConcept"><span>Concept <span class="hint">optional id this term names</span></span></label><input id="gConcept" class="mono" list="conceptIds" placeholder="Order.net_amount" autocomplete="off"><datalist id="conceptIds"></datalist></div>
+          </div>
+          <div class="f"><label for="gDef"><span>Definition <span class="req" aria-hidden="true">*</span></span></label><textarea id="gDef" rows="2" required placeholder="Revenue after discounts and returns."></textarea></div>
+          <p class="err" id="gErr" hidden></p>
+          <div class="acts"><button class="btn primary" id="gAdd" type="submit">Add term</button></div>
+        </form>
+      </div>
+    </section>
+
+    <section id="tab-report" role="tabpanel" hidden><div class="card"><h2>Draft report</h2><p class="help">What the model noticed while drafting this workspace's knowledge: the entities it saw, what it was unsure about, and what to review.</p><div class="md" id="report"></div></div></section>
+  </div>
+</main>
+<script>
+(async function () {
+  const $ = id => document.getElementById(id);
+  const { api, esc, toast, badge, confirmDialog, runHtml, watchRun } = KP;
+  const num = x => Array.isArray(x) ? x.length : (typeof x === 'number' ? x : 0);
+  const shell = await KP.mountShell({ active: 'knowledge' });
+  const WS = shell.ws;
+  if (!WS) { $('status').innerHTML = 'No workspace selected. <a href="/">Choose or create one.</a>'; return; }
+  const e = encodeURIComponent, base = `/v1/workspaces/${e(WS)}`;
+  $('wsid').textContent = (shell.workspace && shell.workspace.name) || WS; $('wsLink').href = `/workspaces/${e(WS)}`;
+  let K = null, editing = null;
+
+  // ---- tabs (remembered in the hash so links can point at a section) ----------------------------------
+  const TABS = ['metrics', 'entities', 'glossary', 'report'];
+  function showTab(name) {
+    if (!TABS.includes(name)) name = 'metrics';
+    document.querySelectorAll('[role="tab"]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+    TABS.forEach(t => { $('tab-' + t).hidden = t !== name; });
+    if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+  }
+  document.querySelector('.ktabs').addEventListener('click', ev => { const b = ev.target.closest('[role="tab"]'); if (b) showTab(b.dataset.tab); });
+  document.querySelector('.ktabs').addEventListener('keydown', ev => {
+    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+    const cur = TABS.indexOf(document.querySelector('[role="tab"][aria-selected="true"]').dataset.tab);
+    const next = TABS[(cur + (ev.key === 'ArrowRight' ? 1 : -1) + TABS.length) % TABS.length];
+    showTab(next); document.querySelector(`[role="tab"][data-tab="${next}"]`).focus(); ev.preventDefault();
+  });
+
+  async function load() {
+    K = await api(base + '/knowledge');
+    const c = K.concepts || {};
+    $('counts').innerHTML = [[num(K.packs), num(K.packs) === 1 ? 'pack' : 'packs', 'source'], [num(c.entity), 'entities', 'concept'], [num(c.attribute), 'attributes', 'concept'], [num(c.metric), 'metrics', 'metric'], [num(c.rule), 'rules', ''], [num(K.mapped_fields), 'mapped columns', 'field']]
+      .map(([n, l, k]) => `<span class="badge">${k ? `<i class="dot ${k}"></i>` : ''}${n} ${l}</span>`).join('') + (num(K.pending_reviews) ? `<a class="badge warn" href="/review?ws=${e(WS)}">${num(K.pending_reviews)} to review</a>` : '');
+    const attrs = []; for (const en of K.entities || []) for (const a of en.attributes || []) attrs.push(attrId(en, a));
+    $('attrIds').innerHTML = attrs.map(a => `<option value="${esc(a)}">`).join('');
+    $('conceptIds').innerHTML = [...(K.entities || []).map(x => x.id), ...attrs, ...(K.metrics || []).map(m => m.id)].map(a => `<option value="${esc(a)}">`).join('');
+    $('mEntity').innerHTML = '<option value="">(none)</option>' + (K.entities || []).map(x => `<option value="${esc(x.id)}">${esc(x.name || x.id)}</option>`).join('');
+    renderMetrics(); renderEntities(); renderGlossary(); renderReport();
+    $('status').hidden = true; $('body').hidden = false;
+  }
+  const attrId = (en, a) => (a.id && a.id.includes('.')) ? a.id : `${en.id}.${a.id || a.name}`;
+
+  // ---- metrics -----------------------------------------------------------------------------------
+  function renderMetrics() {
+    const ms = K.metrics || [];
+    $('metricTable').innerHTML = ms.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Metric</th><th>Expression</th><th>Dimensions</th><th>Unit</th><th>Status</th><th class="acts"></th></tr></thead><tbody>${ms.map((m, i) => `<tr>
+      <td class="wrap"><b>${esc(m.name || m.id)}</b> <span class="mono">${esc(m.id)}</span>${m.entity ? ` <span class="tag">${esc(m.entity)}</span>` : ''}${m.pack ? ` <span class="tag">${esc(m.pack)}</span>` : ''}${m.description ? `<div class="help">${esc(m.description)}</div>` : ''}</td>
+      <td class="expr">${esc(m.expression || '')}</td><td class="wrap mono">${esc((m.dimensions || []).join(', '))}</td><td>${esc(m.unit || '')}</td>
+      <td>${badge(m.resolves ? 'done' : 'warn', m.resolves ? 'resolves' : 'unresolved')}${(m.sources || []).length ? `<div class="help">${esc(m.sources.join(', '))}</div>` : ''}</td>
+      <td class="acts"><button class="btn sm" type="button" data-edit="${i}">Edit</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="blank">No metrics yet. Add one, or let the model draft them from the schema.</p>';
+  }
+  $('metricTable').addEventListener('click', ev => { const b = ev.target.closest('button[data-edit]'); if (b) openMetric(K.metrics[+b.dataset.edit]); });
+  function openMetric(m) {
+    editing = m || null;
+    $('mfTitle').textContent = m ? `Edit ${m.name || m.id}` : 'New metric';
+    $('mId').value = m ? m.id : ''; $('mId').disabled = !!m; $('mName').value = m ? m.name || '' : ''; $('mDesc').value = m ? m.description || '' : '';
+    $('mEntity').value = m ? m.entity || '' : ''; $('mExpr').value = m ? m.expression || '' : ''; $('mDims').value = m ? (m.dimensions || []).join(', ') : ''; $('mUnit').value = m ? m.unit || '' : '';
+    $('mDelete').hidden = !m; $('mResult').innerHTML = ''; $('metricForm').hidden = false;
+    (m ? $('mName') : $('mId')).focus(); $('metricForm').scrollIntoView({ block: 'nearest' });
+  }
+  function metricBody() {
+    const id = $('mId').value.trim(), name = $('mName').value.trim(), expression = $('mExpr').value.trim();
+    if (!id) return { error: 'Give the metric an id.' };
+    if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(id)) return { error: 'The id must start with a letter and contain only letters, digits and underscores.' };
+    if (!name) return { error: 'Give the metric a name.' };
+    if (!expression) return { error: 'Write the expression.' };
+    const dims = $('mDims').value.split(',').map(s => s.trim()).filter(Boolean);
+    return { metric: { id, name, description: $('mDesc').value.trim(), entity: $('mEntity').value || null, expression, dimensions: dims, unit: $('mUnit').value.trim() || null } };
+  }
+  const mres = html => { $('mResult').innerHTML = html; };
+  $('newMetric').addEventListener('click', () => openMetric(null));
+  $('mCancel').addEventListener('click', () => { $('metricForm').hidden = true; editing = null; });
+  $('mValidate').addEventListener('click', async () => {
+    const b = metricBody(); if (b.error) { mres(`<p class="err">${esc(b.error)}</p>`); return; }
+    mres('<p class="help"><span class="spin"></span>Validating…</p>');
+    try {
+      const r = await KP.busy($('mValidate'), () => api(base + '/metrics/validate', { method: 'POST', body: { metric: b.metric } }), true);
+      const errs = (r.errors || []).map(x => `<li class="err">${esc(typeof x === 'string' ? x : x.message || JSON.stringify(x))}</li>`).join('');
+      const res = (r.resolutions || []).map(x => `<li>${badge((x.missing || []).length ? 'warn' : 'done', x.source || 'source')} <span class="mono">${esc(x.sql_expression || '')}</span>${(x.tables || []).length ? ` <span class="help">tables ${esc(x.tables.join(', '))}</span>` : ''}${(x.missing || []).length ? ` <span class="err">missing ${esc(x.missing.join(', '))}</span>` : ''}</li>`).join('');
+      mres(`<p class="${r.ok ? 'ok' : 'err'}">${r.ok ? 'The metric resolves.' : 'The metric does not resolve yet.'}</p>${errs || res ? `<ul class="res">${errs}${res}</ul>` : ''}`);
+    } catch (err) { mres(`<p class="err">${esc(err.message)}</p>`); }
+  });
+  $('metricForm').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const b = metricBody(); if (b.error) { mres(`<p class="err">${esc(b.error)}</p>`); return; }
+    try {
+      await KP.busy($('mSave'), () => editing ? api(`${base}/metrics/${e(editing.id)}`, { method: 'PUT', body: { metric: b.metric } }) : api(base + '/metrics', { method: 'POST', body: { metric: b.metric } }), true);
+      toast(editing ? 'Metric saved' : 'Metric added', 'ok'); $('metricForm').hidden = true; editing = null; await load();
+    } catch (err) { mres(`<p class="err">${esc(err.status === 409 ? `A metric with the id "${b.metric.id}" already exists.` : err.message)}</p>`); }
+  });
+  $('mDelete').addEventListener('click', async () => {
+    if (!editing || !(await confirmDialog(`Delete the metric "${editing.name || editing.id}"?`, { okLabel: 'Delete', danger: true }))) return;
+    try { await KP.busy($('mDelete'), () => api(`${base}/metrics/${e(editing.id)}`, { method: 'DELETE' })); toast('Metric deleted', 'ok'); $('metricForm').hidden = true; editing = null; await load(); } catch { /* toast shown */ }
+  });
+  $('draftBtn').addEventListener('click', async () => {
+    const box = $('draftLive');
+    try {
+      const r = await KP.busy($('draftBtn'), () => api(base + '/knowledge/draft-metrics', { method: 'POST', body: {} }));
+      const run = r && r.run ? r.run : r; if (!run || !run.id) { toast('Drafting started', 'ok'); return; }
+      box.hidden = false; box.innerHTML = runHtml(run);
+      const done = await watchRun(WS, run.id, x => { box.innerHTML = runHtml(x); });
+      toast(done.status === 'done' ? 'Metrics drafted' : 'Drafting failed' + (done.message ? ': ' + done.message : ''), done.status === 'done' ? 'ok' : 'error');
+      await load();
+    } catch (err) { if (!box.hidden) box.innerHTML += `<p class="err">${esc(err.message)}</p>`; }
+  });
+
+  // ---- entities ------------------------------------------------------------------------------------
+  function renderEntities() {
+    const ens = K.entities || [];
+    $('entities').innerHTML = ens.length ? ens.map((en, i) => `<details class="card ent" data-ent="${i}"><summary><b>${esc(en.name || en.id)}</b><span class="mono">${esc(en.id)}</span>${en.pack ? `<span class="tag">${esc(en.pack)}</span>` : ''}<span class="help">${(en.attributes || []).length} attributes</span></summary>
+      <div class="body">
+        <div id="ent-${i}"><p class="help wrap">${esc(en.description || 'No description yet.')}${(en.synonyms || []).length ? ` · also called ${esc(en.synonyms.join(', '))}` : ''}</p><div class="acts"><button class="btn sm" type="button" data-edit-ent="${i}">Edit</button></div></div>
+        <div class="tblwrap"><table class="tbl"><thead><tr><th>Attribute</th><th>Description</th><th>Mapped to</th><th class="acts"></th></tr></thead><tbody>${(en.attributes || []).map((a, j) => `<tr id="attr-${i}-${j}"><td class="wrap"><b>${esc(a.name || a.id)}</b> <span class="mono">${esc(attrId(en, a))}</span></td><td class="wrap">${esc(a.description || '')}${(a.synonyms || []).length ? `<div class="help">also ${esc(a.synonyms.join(', '))}</div>` : ''}</td><td class="wrap mono">${(a.mapped_to || []).length ? esc(a.mapped_to.join(', ')) : '<span class="help">not mapped</span>'}</td><td class="acts"><button class="btn sm" type="button" data-edit-attr="${i}:${j}">Edit</button></td></tr>`).join('')}</tbody></table></div>
+      </div></details>`).join('') : '<div class="card blank"><strong>No entities yet</strong>Set up knowledge on the workspace page or install a shared pack; the entities and their attributes appear here.</div>';
+  }
+  const inlineForm = (o, cls) => `<form class="inline ${cls}" novalidate><div class="row">
+      <div class="f"><label><span>Name</span><input name="name" value="${esc(o.name || '')}" required></label></div>
+      <div class="f"><label><span>Synonyms <span class="hint">comma-separated</span></span><input name="synonyms" value="${esc((o.synonyms || []).join(', '))}"></label></div></div>
+      <div class="f"><label><span>Description</span><textarea name="description" rows="2">${esc(o.description || '')}</textarea></label></div>
+      <p class="err" hidden></p><div class="acts"><button class="btn primary sm" type="submit">Save</button><button class="btn sm" type="button" data-cancel>Cancel</button></div></form>`;
+  function patchFrom(form) {
+    const fd = new FormData(form);
+    return { name: String(fd.get('name') || '').trim(), description: String(fd.get('description') || '').trim(), synonyms: String(fd.get('synonyms') || '').split(',').map(s => s.trim()).filter(Boolean) };
+  }
+  $('entities').addEventListener('click', ev => {
+    const be = ev.target.closest('button[data-edit-ent]'), ba = ev.target.closest('button[data-edit-attr]'), bc = ev.target.closest('button[data-cancel]');
+    if (bc) { ev.preventDefault(); renderEntities(); reopen(bc); return; }
+    if (be) { const i = +be.dataset.editEnt, en = K.entities[i], host = $('ent-' + i); host.innerHTML = inlineForm(en, 'ent-form'); host.querySelector('form').dataset.entity = en.id; host.querySelector('input').focus(); }
+    if (ba) {
+      const [i, j] = ba.dataset.editAttr.split(':').map(Number), en = K.entities[i], a = en.attributes[j], row = $(`attr-${i}-${j}`);
+      const cell = document.createElement('td'); cell.colSpan = 4; cell.innerHTML = inlineForm(a, 'attr-form'); cell.querySelector('form').dataset.attr = attrId(en, a);
+      row.innerHTML = ''; row.appendChild(cell); cell.querySelector('input').focus();
+    }
+  });
+  function reopen(el) { const d = el.closest && el.closest('details'); const i = d ? d.dataset.ent : null; if (i !== null) { const nd = document.querySelector(`details[data-ent="${i}"]`); if (nd) nd.open = true; } }
+  $('entities').addEventListener('submit', async ev => {
+    const form = ev.target; if (!form.matches('.inline')) return; ev.preventDefault();
+    const body = patchFrom(form), err = form.querySelector('.err'); err.hidden = true;
+    if (!body.name) { err.textContent = 'The name cannot be empty.'; err.hidden = false; return; }
+    const path = form.dataset.entity ? `${base}/entities/${e(form.dataset.entity)}` : `${base}/attributes/${e(form.dataset.attr)}`;
+    const open = [...document.querySelectorAll('details.ent[open]')].map(d => d.dataset.ent);
+    try {
+      await KP.busy(form.querySelector('button[type="submit"]'), () => api(path, { method: 'PATCH', body }), true);
+      toast('Saved', 'ok'); await load(); open.forEach(i => { const d = document.querySelector(`details[data-ent="${i}"]`); if (d) d.open = true; });
+    } catch (e2) { err.textContent = e2.message; err.hidden = false; }
+  });
+
+  // ---- glossary ------------------------------------------------------------------------------------
+  function renderGlossary() {
+    const g = K.glossary || [];
+    $('glossary').innerHTML = g.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Term</th><th>Definition</th><th>Concept</th></tr></thead><tbody>${g.map(t => `<tr><td class="wrap"><b>${esc(t.term)}</b></td><td class="wrap">${esc(t.definition || '')}</td><td class="mono wrap">${esc(t.concept || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="blank">No glossary terms yet.</p>';
+  }
+  $('glossForm').addEventListener('submit', async ev => {
+    ev.preventDefault(); const err = $('gErr'); err.hidden = true;
+    const term = $('gTerm').value.trim(), definition = $('gDef').value.trim(), concept = $('gConcept').value.trim() || null;
+    if (!term || !definition) { err.textContent = 'A term needs a name and a definition.'; err.hidden = false; return; }
+    try { await KP.busy($('gAdd'), () => api(base + '/glossary', { method: 'POST', body: { term, definition, concept } }), true); toast('Term added', 'ok'); $('glossForm').reset(); await load(); showTab('glossary'); }
+    catch (e2) { err.textContent = e2.message; err.hidden = false; }
+  });
+
+  // ---- draft report: a small markdown renderer (headings, lists, paragraphs; tables and code as preformatted) ----
+  function md(text) {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n'), out = []; let i = 0;
+    const inline = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+    const isBlock = l => /^(#{1,6}\s|```|\||\s*[-*+]\s|\s*\d+[.)]\s)/.test(l);
+    while (i < lines.length) {
+      const l = lines[i];
+      if (/^```/.test(l)) { const buf = []; i++; while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]); i++; out.push(`<pre>${esc(buf.join('\n'))}</pre>`); continue; }
+      if (/^\|/.test(l)) { const buf = []; while (i < lines.length && /^\|/.test(lines[i])) buf.push(lines[i++]); out.push(`<pre>${esc(buf.join('\n'))}</pre>`); continue; }
+      const h = l.match(/^(#{1,6})\s+(.*)$/); if (h) { const n = Math.min(h[1].length + 1, 6); out.push(`<h${n}>${inline(h[2])}</h${n}>`); i++; continue; }
+      if (/^\s*[-*+]\s+/.test(l)) { const buf = []; while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) buf.push(`<li>${inline(lines[i++].replace(/^\s*[-*+]\s+/, ''))}</li>`); out.push(`<ul>${buf.join('')}</ul>`); continue; }
+      if (/^\s*\d+[.)]\s+/.test(l)) { const buf = []; while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) buf.push(`<li>${inline(lines[i++].replace(/^\s*\d+[.)]\s+/, ''))}</li>`); out.push(`<ol>${buf.join('')}</ol>`); continue; }
+      if (!l.trim()) { i++; continue; }
+      const buf = []; while (i < lines.length && lines[i].trim() && !isBlock(lines[i])) buf.push(lines[i++]);
+      out.push(`<p>${inline(buf.join(' '))}</p>`);
+    }
+    return out.join('');
+  }
+  function renderReport() {
+    const r = K.draft_report;
+    $('report').innerHTML = r && String(r).trim() ? md(r) : '<p class="blank">No draft report yet. It is written when the model sets up or drafts the knowledge of this workspace.</p>';
+  }
+
+  try { await load(); showTab(location.hash.slice(1)); }
+  catch (err) { $('status').innerHTML = `<span class="err">Could not load the knowledge: ${esc(err.message)}</span> <a href="/workspaces/${e(WS)}">Back to the workspace</a>`; }
+})().catch(err => { document.getElementById('status').innerHTML = `<span class="err">${KP.esc(err.message || String(err))}</span>`; });
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+id: ping
+version: "1"
+system: You are the connectivity check of a knowledge platform.
+user: |
+  Reply with exactly {"ok": true}. Request id: $nonce
+temperature: 0.0
+output_hint: '{"ok": true}'

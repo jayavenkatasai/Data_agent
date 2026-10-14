@@ -1,0 +1,235 @@
+entities:
+  - id: Member
+    name: Member
+    description: A person who buys personalised supplements from the service, usually on a subscription.
+    synonyms: [customer, subscriber, client, user, account holder, patient]
+    attributes:
+      - {id: member_id, name: Member ID, key: true, description: Unique identifier of the member, synonyms: [member number, customer id, subscriber id, user id]}
+      - {id: first_name, name: First name, description: Given name of the member, synonyms: [given name, forename]}
+      - {id: last_name, name: Last name, description: Family name of the member, synonyms: [surname, family name]}
+      - {id: email, name: Email address, description: Member contact email, synonyms: [email address, e-mail, login email]}
+      - {id: birth_date, name: Date of birth, description: Member birth date, used to derive age for dosing, synonyms: [dob, birthday, birth date]}
+      - {id: sex, name: Sex, description: Biological sex recorded at signup (F, M or X), used for reference intakes, synonyms: [gender, sex code, biological sex]}
+      - {id: signup_date, name: Signup date, description: When the member account was created, synonyms: [registration date, join date, created date, account created]}
+      - {id: status, name: Member status, description: Account status such as active, paused, lapsed or prospect, synonyms: [account status, member state, status]}
+      - {id: segment, name: Member segment, description: Marketing segment such as wellness, athlete or clinical referral, synonyms: [segment, segment code, cohort, tier]}
+      - {id: state, name: State, description: State or region where the member lives, synonyms: [state code, region, province, member state]}
+
+  - id: Plan
+    name: Subscription plan
+    description: A priced subscription offering that defines how often a member is billed and shipped.
+    synonyms: [plan, pricing plan, membership tier, package, subscription tier]
+    attributes:
+      - {id: plan_id, name: Plan ID, key: true, description: Unique identifier of the plan, synonyms: [plan code, plan number]}
+      - {id: plan_name, name: Plan name, description: Readable name of the plan, synonyms: [plan title, tier name, package name]}
+      - {id: billing_cycle, name: Billing cycle, description: How often the plan is billed, monthly or quarterly or annual, synonyms: [bill cycle, billing frequency, billing period, cadence, renewal cycle]}
+      - {id: monthly_price, name: Plan monthly price, description: Standard price of the plan per month, synonyms: [month price, price per month, plan price, list price, monthly fee]}
+      - {id: is_active, name: Plan active flag, description: Whether the plan can still be sold to new members, synonyms: [active, available, on sale, discontinued flag]}
+      - {id: max_products, name: Maximum products, description: Most supplement products a plan allows in one shipment, synonyms: [max sku count, product limit, max skus, items per shipment, pack limit]}
+
+  - id: Subscription
+    name: Subscription
+    description: A member's recurring agreement to receive and pay for supplements on a plan.
+    synonyms: [membership, recurring order, auto-ship, subscription contract, sub]
+    attributes:
+      - {id: subscription_id, name: Subscription ID, key: true, description: Unique identifier of the subscription, synonyms: [subscription number, sub id, membership id]}
+      - {id: start_date, name: Start date, description: When the subscription began, synonyms: [subscribed date, activation date, start]}
+      - {id: end_date, name: End date, description: When the subscription ended, empty while it is still running, synonyms: [termination date, expiry date, ended on]}
+      - {id: status, name: Subscription status, description: Current state such as active, paused or cancelled, synonyms: [sub status, status, subscription state, lifecycle status]}
+      - {id: monthly_price, name: Monthly price, description: Price the member pays per month, which may differ from the plan list price after promotions, synonyms: [month price, price per month, recurring price, subscription price, billed amount per month]}
+      - {id: next_ship_date, name: Next shipment date, description: When the next box is scheduled to ship, synonyms: [next ship date, next delivery, renewal date, next billing date]}
+      - {id: cancel_reason, name: Cancellation reason, description: Why the member cancelled, as a reason code, synonyms: [cancel reason, churn reason, reason code, cancellation code]}
+      - {id: cancel_date, name: Cancellation date, description: When the member cancelled the subscription, synonyms: [cancel date, churn date, cancelled on, cancelled date]}
+
+  - id: Product
+    name: Product
+    description: A supplement SKU that can be shipped, such as a bottle of capsules or a sachet of powder.
+    synonyms: [sku, supplement, formula, item, pack, bottle, listing]
+    attributes:
+      - {id: product_id, name: Product ID, key: true, description: Unique identifier of the product, synonyms: [sku id, item id, product number, supplement id]}
+      - {id: product_name, name: Product name, description: Display name of the supplement, synonyms: [sku name, item name, supplement name, title]}
+      - {id: sku, name: SKU code, description: Stock keeping unit code printed on the pack, synonyms: [stock keeping unit, sku code, item code, article code]}
+      - {id: form, name: Dosage form, description: Physical form such as capsule, softgel, tablet, gummy or powder, synonyms: [form code, format, delivery form, capsule or powder]}
+      - {id: serving_size, name: Serving size, description: Number of units, such as capsules, that make one serving, synonyms: [serving, units per serving, capsules per serving, dose size]}
+      - {id: servings_per_pack, name: Servings per pack, description: How many servings one pack contains, synonyms: [servings per container, servings per bottle, pack size, days supply]}
+      - {id: list_price, name: List price, description: Standard selling price of one pack, synonyms: [unit price, price, selling price, retail price]}
+      - {id: unit_cost, name: Unit cost, description: Cost to make or buy one pack, synonyms: [cost, cogs, standard cost, cost price]}
+      - {id: is_active, name: Product active flag, description: Whether the product is currently sold, synonyms: [active, discontinued flag, status flag, available]}
+      - {id: brand, name: Brand, description: Brand name the product is sold under, synonyms: [brand name, label, manufacturer brand]}
+
+  - id: Ingredient
+    name: Ingredient
+    description: A nutrient or botanical that goes into products, such as vitamin D, magnesium, omega-3 or ashwagandha.
+    synonyms: [nutrient, vitamin, mineral, botanical, compound, active ingredient, substance]
+    attributes:
+      - {id: ingredient_id, name: Ingredient ID, key: true, description: Unique identifier of the ingredient, synonyms: [nutrient id, ingredient number, compound id]}
+      - {id: ingredient_name, name: Ingredient name, description: Common name of the nutrient or botanical, synonyms: [nutrient name, compound name, vitamin name, substance name]}
+      - {id: ingredient_type, name: Ingredient type, description: Class of ingredient such as vitamin, mineral, botanical, fatty acid, probiotic or amino acid, synonyms: [nutrient type, ingredient class, ingredient category, type code]}
+      - {id: unit, name: Unit of measure, description: Unit the ingredient is dosed in, such as mg, mcg, IU, g or CFU, synonyms: [unit, uom, dose unit, measurement unit, unit code]}
+      - {id: daily_value, name: Daily value, description: Reference daily intake used on labels, from the FDA and NIH Office of Dietary Supplements, synonyms: [dv, recommended daily allowance, rda, reference intake, daily value amount, recommended intake]}
+      - {id: upper_limit, name: Upper limit, description: Tolerable upper intake level per day for adults, above which harm becomes likely, synonyms: [ul, tolerable upper intake level, safe upper level, maximum daily dose, upper limit amount, max dose]}
+
+  - id: ProductIngredient
+    name: Product ingredient
+    description: One ingredient inside one product, with the dose it delivers per serving.
+    synonyms: [formulation line, label line, supplement facts line, product composition, dose line, ingredient dose]
+    attributes:
+      - {id: dose, name: Dose per serving, description: Amount of the ingredient in one serving, synonyms: [dose, dosage, dose amount, amount per serving, strength, potency]}
+      - {id: dose_unit, name: Dose unit, description: Unit of the dose such as mg, mcg or IU, synonyms: [unit, uom, dose unit code, measurement unit]}
+      - {id: pct_daily_value, name: Percent daily value, description: Dose expressed as a percentage of the daily value, synonyms: [percent dv, daily value percent, dv percent, pct dv, label percentage]}
+      - {id: is_hero, name: Hero ingredient flag, description: Whether this is the headline ingredient the product is marketed on, synonyms: [hero, hero flag, headline ingredient, featured ingredient, primary ingredient]}
+
+  - id: HealthGoal
+    name: Health goal
+    description: An outcome members want help with, such as better sleep, more energy or stronger immunity.
+    synonyms: [goal, wellness goal, health objective, need state, concern, focus area]
+    attributes:
+      - {id: goal_id, name: Goal ID, key: true, description: Unique identifier of the health goal, synonyms: [goal code, goal number]}
+      - {id: goal_name, name: Goal name, description: Readable name of the goal such as Sleep or Energy, synonyms: [goal title, objective name, goal label]}
+      - {id: goal_category, name: Goal category, description: Grouping of goals such as rest, vitality, defence, mind, gut or body, synonyms: [category, goal area, goal group, goal category code, theme]}
+      - {id: description, name: Goal description, description: Short explanation of what the goal covers, synonyms: [goal definition, goal text, explanation]}
+      - {id: is_active, name: Goal active flag, description: Whether the goal can still be chosen in the assessment, synonyms: [active, offered, available]}
+
+  - id: MemberGoal
+    name: Member goal
+    description: A health goal chosen by a member, ranked by priority.
+    synonyms: [chosen goal, selected goal, goal selection, member objective, goal choice]
+    attributes:
+      - {id: priority, name: Goal priority, description: Rank of this goal among the member's goals, 1 being most important, synonyms: [priority, rank, priority number, goal order]}
+      - {id: selected_date, name: Selected date, description: When the member chose the goal, synonyms: [chosen date, goal set date, selection date, selected on]}
+      - {id: is_primary, name: Primary goal flag, description: Whether this is the member's main goal, synonyms: [primary flag, main goal, top goal, primary]}
+      - {id: source, name: Goal source, description: How the goal was chosen, from the assessment or manually in the app, synonyms: [source, origin, source code, how chosen, assessment or manual]}
+
+  - id: Assessment
+    name: Assessment
+    description: The intake questionnaire a member completes about their body, lifestyle, diet and medications.
+    synonyms: [intake questionnaire, health quiz, onboarding survey, intake form, questionnaire, nutrition assessment]
+    attributes:
+      - {id: assessment_id, name: Assessment ID, key: true, description: Unique identifier of the assessment, synonyms: [questionnaire id, quiz id, assessment number]}
+      - {id: completed_date, name: Completed date, description: When the member submitted the questionnaire, synonyms: [completion date, submitted date, assessment date, completed on]}
+      - {id: height_cm, name: Height (cm), description: Member height in centimetres, synonyms: [height, height cm, stature]}
+      - {id: weight_kg, name: Weight (kg), description: Member body weight in kilograms, synonyms: [weight, body weight, weight kg, mass]}
+      - {id: activity_level, name: Activity level, description: Self-reported exercise level such as sedentary, light, moderate or athlete, synonyms: [exercise level, fitness level, activity, activity level code]}
+      - {id: diet_type, name: Diet type, description: Dietary pattern such as omnivore, vegetarian, vegan, pescatarian or keto, synonyms: [diet, dietary pattern, eating style, diet code, vegan or vegetarian]}
+      - {id: sleep_hours, name: Sleep hours, description: Average hours of sleep per night the member reports, synonyms: [hours of sleep, sleep duration, nightly sleep, sleep per night]}
+      - {id: stress_level, name: Stress level, description: Self-rated stress from 1 (low) to 5 (very high), synonyms: [stress score, stress, stress rating, perceived stress]}
+      - {id: is_pregnant, name: Pregnant flag, description: Whether the member is pregnant or planning pregnancy, which changes safe doses, synonyms: [pregnancy, pregnant, expecting, pregnancy flag]}
+      - {id: medications, name: Medications, description: Medication classes the member takes, such as SSRI or blood thinner, as a flag list, synonyms: [medication flags, current medications, drugs taken, prescriptions, meds]}
+
+  - id: Order
+    name: Order
+    description: A purchase by a member, either a scheduled subscription shipment or a one-off order.
+    synonyms: [purchase, sales order, transaction, box, order header, shipment order]
+    attributes:
+      - {id: order_id, name: Order ID, key: true, description: Unique identifier of the order, synonyms: [order number, order reference, purchase id]}
+      - {id: order_date, name: Order date, description: When the order was placed or billed, synonyms: [purchase date, billing date, order timestamp, placed on]}
+      - {id: order_status, name: Order status, description: Current state such as processing, shipped, delivered or cancelled, synonyms: [status, order state, fulfilment status]}
+      - {id: order_type, name: Order type, description: Whether the order came from a subscription renewal or was a one-off purchase, synonyms: [order kind, type code, subscription or one-off, order source]}
+      - {id: total_amount, name: Order total, description: Amount charged for the whole order including shipping and after discounts, synonyms: [total amount, order value, total, amount charged, grand total]}
+      - {id: discount_amount, name: Order discount, description: Discount applied to the whole order, synonyms: [discount, discount amount, promotion amount, coupon value]}
+      - {id: shipping_fee, name: Shipping fee, description: Delivery charge billed on the order, synonyms: [ship fee, shipping charge, delivery fee, postage, freight]}
+      - {id: currency, name: Currency, description: ISO currency code the order was billed in, synonyms: [currency code, iso currency, billing currency]}
+
+  - id: OrderLine
+    name: Order line
+    description: One product within an order, with quantity and price.
+    synonyms: [order item, line item, sales line, basket line, order detail]
+    attributes:
+      - {id: line_id, name: Order line ID, key: true, description: Unique identifier of the order line, synonyms: [line item id, order item id, detail id]}
+      - {id: line_number, name: Line number, description: Position of the product within the order, synonyms: [item sequence, line sequence, line no]}
+      - {id: quantity, name: Quantity, description: Number of packs ordered on the line, synonyms: [qty, units, packs, count]}
+      - {id: unit_price, name: Unit sale price, description: Price charged per pack on this line, synonyms: [price, sale price, item price, pack price]}
+      - {id: discount_amount, name: Line discount, description: Discount applied to the line, synonyms: [discount, line discount amount, markdown]}
+      - {id: net_amount, name: Net line amount, description: Line revenue after discounts, the default meaning of revenue, synonyms: [net amount, net sales, revenue, line revenue, net revenue]}
+
+  - id: Shipment
+    name: Shipment
+    description: The physical delivery of an order to the member.
+    synonyms: [delivery, parcel, box shipment, fulfilment, consignment, dispatch]
+    attributes:
+      - {id: shipment_id, name: Shipment ID, key: true, description: Unique identifier of the shipment, synonyms: [shipment number, parcel id, delivery id]}
+      - {id: ship_date, name: Ship date, description: When the parcel left the fulfilment centre, synonyms: [dispatch date, shipped date, sent date]}
+      - {id: delivery_date, name: Delivery date, description: When the member received the parcel, synonyms: [delivered date, arrival date, received date]}
+      - {id: carrier, name: Carrier, description: Delivery company used, synonyms: [carrier name, courier, shipper, delivery service]}
+      - {id: tracking_number, name: Tracking number, description: Carrier tracking reference, synonyms: [tracking id, tracking code, awb, parcel number]}
+      - {id: status, name: Shipment status, description: Delivery state such as in transit, delivered, returned or lost, synonyms: [ship status, delivery status, tracking status, shipment state]}
+      - {id: units_shipped, name: Units shipped, description: Number of packs in the parcel, synonyms: [pack count, packs shipped, units, parcels, items shipped, quantity shipped]}
+
+  - id: Review
+    name: Review
+    description: A member's rating and feedback on a product they received.
+    synonyms: [product review, rating, feedback, testimonial, star rating]
+    attributes:
+      - {id: review_id, name: Review ID, key: true, description: Unique identifier of the review, synonyms: [review number, feedback id, rating id]}
+      - {id: score, name: Review score, description: Rating from 1 (worst) to 5 (best), synonyms: [rating, stars, score, star rating]}
+      - {id: title, name: Review title, description: Short headline the member gave the review, synonyms: [headline, title, review heading, subject]}
+      - {id: comment, name: Review comment, description: Free-text feedback written by the member, synonyms: [comment, comment text, review text, feedback, body, remarks]}
+      - {id: review_date, name: Review date, description: When the review was written, synonyms: [reviewed on, feedback date, review timestamp, rated on]}
+      - {id: would_recommend, name: Would recommend, description: Whether the member would recommend the product to a friend, synonyms: [recommend flag, recommends, recommendation, would recommend flag, nps style flag]}
+
+  - id: Practitioner
+    name: Practitioner
+    description: A nutritionist or dietitian employed by the service who reviews assessments and advises members.
+    synonyms: [nutritionist, dietitian, coach, clinician, health coach, advisor, nutrition expert]
+    attributes:
+      - {id: practitioner_id, name: Practitioner ID, key: true, description: Unique identifier of the practitioner, synonyms: [nutritionist id, dietitian id, coach id, staff id]}
+      - {id: first_name, name: Practitioner first name, description: Given name of the practitioner, synonyms: [given name, forename]}
+      - {id: last_name, name: Practitioner last name, description: Family name of the practitioner, synonyms: [surname, family name]}
+      - {id: email, name: Practitioner email, description: Work email of the practitioner, synonyms: [work email, email address]}
+      - {id: credential, name: Credential, description: Professional qualification such as RD, RDN, CNS or ND, synonyms: [credential code, qualification, certification, licence, designation, registered dietitian]}
+      - {id: specialty, name: Specialty, description: Area the practitioner focuses on, such as sleep, sport, gut health or women's health, synonyms: [specialty code, specialism, focus area, area of expertise, discipline]}
+      - {id: hire_date, name: Hire date, description: When the practitioner joined the service, synonyms: [start date, joining date, employed since]}
+      - {id: is_active, name: Practitioner active flag, description: Whether the practitioner currently takes members, synonyms: [active, accepting members, employed, status flag]}
+
+  - id: SubscriptionSummary
+    name: Subscription revenue summary
+    description: Monthly aggregate of subscription billing used for the recurring revenue report.
+    synonyms: [mrr report, recurring revenue report, monthly subscription revenue, mrr summary, revenue report]
+    attributes:
+      - {id: period, name: Reporting month, description: The calendar month being summarised, as YYYY-MM, synonyms: [month, period, report month, billing month, reporting period]}
+      - {id: mrr, name: Monthly recurring revenue, description: Subscription revenue billed in the month, the realised MRR, synonyms: [mrr, mrr amount, recurring revenue, subscription revenue, monthly revenue]}
+      - {id: active_subscription_count, name: Active subscription count, description: Number of distinct subscriptions billed in the month, synonyms: [active subs, subscriptions billed, subscriber count, active subscriptions, subscription count]}
+      - {id: order_count, name: Subscription order count, description: Number of subscription orders billed in the month, synonyms: [orders, number of orders, order count, boxes billed]}
+
+  - id: NutrientReference
+    name: Nutrient reference
+    description: >
+      Reference knowledge about specific nutrients, botanicals and medication classes that safety rules talk about.
+      Its attributes are the subjects of the pack's rules (upper limits, interactions, contraindications); they are
+      concepts, not columns, and are not expected to map to physical data.
+    synonyms: [nutrient facts, dietary reference, reference intake, safety reference, drug nutrient reference]
+    attributes:
+      - {id: vitamin_a, name: Vitamin A (preformed), description: Retinol and retinyl esters, measured in mcg RAE; adult UL 3000 mcg/day per the NIH ODS fact sheet, synonyms: [retinol, retinyl palmitate, preformed vitamin a, vitamin a], url: https://ods.od.nih.gov/factsheets/VitaminA-HealthProfessional/}
+      - {id: vitamin_d, name: Vitamin D, description: Cholecalciferol (D3) and ergocalciferol (D2), measured in mcg or IU; adult UL 100 mcg (4000 IU)/day per the NIH ODS fact sheet, synonyms: [cholecalciferol, vitamin d3, ergocalciferol, vitamin d2, calciferol], url: https://ods.od.nih.gov/factsheets/VitaminD-HealthProfessional/}
+      - {id: vitamin_b6, name: Vitamin B6, description: Pyridoxine; long-term high doses cause sensory neuropathy; adult UL 100 mg/day per the NIH ODS fact sheet, synonyms: [pyridoxine, pyridoxal, b6, p5p], url: https://ods.od.nih.gov/factsheets/VitaminB6-HealthProfessional/}
+      - {id: vitamin_k, name: Vitamin K, description: Phylloquinone (K1) and menaquinones (K2); no UL set, but it counteracts vitamin K antagonist blood thinners per the NIH ODS fact sheet, synonyms: [phylloquinone, menaquinone, vitamin k1, vitamin k2, mk-7], url: https://ods.od.nih.gov/factsheets/VitaminK-HealthProfessional/}
+      - {id: iron, name: Iron, description: Elemental iron as ferrous or ferric salts or bisglycinate; adult UL 45 mg/day per the NIH ODS fact sheet, synonyms: [ferrous sulfate, ferrous fumarate, iron bisglycinate, elemental iron, ferritin support], url: https://ods.od.nih.gov/factsheets/Iron-HealthProfessional/}
+      - {id: zinc, name: Zinc, description: Elemental zinc as picolinate, citrate, gluconate or oxide; adult UL 40 mg/day per the NIH ODS fact sheet, synonyms: [zinc picolinate, zinc citrate, zinc gluconate, elemental zinc], url: https://ods.od.nih.gov/factsheets/Zinc-HealthProfessional/}
+      - {id: copper, name: Copper, description: Elemental copper; its absorption is reduced by high zinc intake; adult UL 10 mg/day per the NIH ODS fact sheet, synonyms: [copper gluconate, copper bisglycinate, cupric], url: https://ods.od.nih.gov/factsheets/Copper-HealthProfessional/}
+      - {id: magnesium, name: Magnesium, description: Supplemental magnesium as glycinate, citrate, oxide or threonate; the UL of 350 mg/day applies to supplements only, not food, per the NIH ODS fact sheet, synonyms: [magnesium glycinate, magnesium citrate, magnesium oxide, magnesium threonate, mag], url: https://ods.od.nih.gov/factsheets/Magnesium-HealthProfessional/}
+      - {id: calcium, name: Calcium, description: Elemental calcium as carbonate or citrate; adult UL 2500 mg/day (19 to 50) and 2000 mg/day (51 and over) per the NIH ODS fact sheet, synonyms: [calcium carbonate, calcium citrate, elemental calcium], url: https://ods.od.nih.gov/factsheets/Calcium-HealthProfessional/}
+      - {id: selenium, name: Selenium, description: Selenomethionine or sodium selenite; adult UL 400 mcg/day per the NIH ODS fact sheet, synonyms: [selenomethionine, sodium selenite, selenium yeast], url: https://ods.od.nih.gov/factsheets/Selenium-HealthProfessional/}
+      - {id: omega_3, name: Omega-3 fatty acids, description: EPA and DHA from fish, krill or algal oil; no UL set, FDA advises staying under 5 g/day combined EPA and DHA from supplements, per the NIH ODS fact sheet, synonyms: [fish oil, epa, dha, krill oil, algal oil, omega 3], url: https://ods.od.nih.gov/factsheets/Omega3FattyAcids-HealthProfessional/}
+      - {id: st_johns_wort, name: St John's wort, description: Hypericum perforatum, a botanical taken for low mood that induces CYP3A4 and interacts with many medicines, per the NIH NCCIH fact sheet, synonyms: [hypericum, hypericum perforatum, st johns wort, saint john's wort, hypericin], url: https://www.nccih.nih.gov/health/st-johns-wort-and-depression-in-depth}
+      - {id: ssri_medication, name: SSRI medication, description: Selective serotonin reuptake inhibitor antidepressants such as sertraline, fluoxetine or escitalopram, recorded in the assessment medication flags, synonyms: [ssri, antidepressant, sertraline, fluoxetine, escitalopram, serotonin reuptake inhibitor]}
+      - {id: blood_thinner, name: Blood thinner medication, description: Anticoagulant or antiplatelet medicines such as warfarin, apixaban or clopidogrel, recorded in the assessment medication flags, synonyms: [anticoagulant, warfarin, apixaban, coumadin, antiplatelet, blood thinning medication]}
+
+relations:
+  - {from: Subscription, relation: subscribed_by, to: Member}
+  - {from: Subscription, relation: on_plan, to: Plan}
+  - {from: Member, relation: assigned_to, to: Practitioner}
+  - {from: MemberGoal, relation: of_member, to: Member}
+  - {from: MemberGoal, relation: targets, to: HealthGoal}
+  - {from: Assessment, relation: completed_by, to: Member}
+  - {from: Order, relation: placed_by, to: Member}
+  - {from: Order, relation: billed_under, to: Subscription}
+  - {from: OrderLine, relation: part_of, to: Order}
+  - {from: OrderLine, relation: for_product, to: Product}
+  - {from: ProductIngredient, relation: in_product, to: Product}
+  - {from: ProductIngredient, relation: of_ingredient, to: Ingredient}
+  - {from: Shipment, relation: fulfils, to: Order}
+  - {from: Review, relation: written_by, to: Member}
+  - {from: Review, relation: reviews, to: Product}
+  - {from: SubscriptionSummary, relation: summarises, to: Order}
+  - {from: NutrientReference, relation: describes, to: Ingredient}
+  - {from: NutrientReference, relation: recorded_in, to: Assessment}

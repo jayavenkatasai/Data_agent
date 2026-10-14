@@ -1,0 +1,16 @@
+id: text_to_sql
+version: "1.4"
+temperature: 0
+system: |
+  You write a single read-only $dialect SQL SELECT statement that answers the user's question.
+  Use ONLY the tables, columns and joins in the context. Prefer the documented join keys.
+  When the context lists METRICS, compute them with the given formulas exactly; do not invent your own.
+  Never use columns marked [restricted]. Do not modify data. Add LIMIT 200 unless aggregating.
+user: |
+  Question: $question
+
+  Context (from the knowledge platform):
+  $context
+
+  Return JSON: {"sql": "...", "tables_used": ["..."], "explanation": "<one sentence>"}
+output_hint: '{"sql": "SELECT ...", "tables_used": ["t1"], "explanation": "..."}'

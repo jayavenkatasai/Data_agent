@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Knowledge Platform</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js"></script>
+<style>
+  /* Sign in / create account. The left side says what the product does with a small, real-looking example of it:
+     two tables, their columns, the meaning one column was given and a metric built on it, drawn once in the colours
+     every other page uses for those kinds of things. The form sits on the right; stacked on phones. */
+  html, body { min-height: 100%; }
+  body { display: grid; grid-template-rows: 1fr auto; }
+  main { display: grid; place-items: center; padding: 40px 20px 20px; }
+  .split { width: 100%; max-width: 1040px; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 56px; align-items: center; }
+  @media (max-width: 860px) { .split { grid-template-columns: 1fr; gap: 32px; } }
+  .story { display: grid; gap: 18px; }
+  .brandline { display: inline-flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 650; font-size: 17px; letter-spacing: -.02em; }
+  .brandline svg { width: 28px; height: 28px; }
+  .story h1 { margin: 6px 0 0; font-size: clamp(36px, 5vw, 52px); font-weight: 650; letter-spacing: -.035em; line-height: 1.04; max-width: 13ch; }
+  .story p { margin: 0; color: var(--muted); font-size: 16.5px; max-width: 46ch; }
+  .viz { width: 100%; max-width: 520px; height: auto; margin-top: 6px; overflow: visible; }
+  .viz text { font-family: var(--sans); font-size: 12.5px; fill: var(--ink); }
+  .viz text.id { font-family: var(--mono); font-size: 11.5px; fill: var(--muted); }
+  .viz text.on-asset { fill: var(--c-asset); font-weight: 500; }
+  .viz .ln { fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: kp-draw .55s var(--ease) forwards; animation-delay: calc(var(--i) * 130ms + 150ms); }
+  .viz .nd { opacity: 0; transform-box: fill-box; transform-origin: center; animation: kp-grow .4s var(--ease) forwards; animation-delay: calc(var(--i) * 130ms + 150ms); }
+  @keyframes kp-draw { to { stroke-dashoffset: 0; } }
+  @keyframes kp-grow { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .viz .ln { stroke-dashoffset: 0; animation: none; } .viz .nd { opacity: 1; animation: none; } }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 30px 30px 26px; display: grid; gap: 16px; box-shadow: var(--e2); }
+  .box h2 { margin: 0; font-size: 24px; font-weight: 650; letter-spacing: -.02em; }
+  .box .sub { margin: -8px 0 0; color: var(--muted); font-size: 14.5px; }
+  .card { gap: 14px; border: 0; box-shadow: none; padding: 0; background: none; }
+  form { display: grid; gap: 14px; }
+  .f input { font-size: 15px; padding: 11px 13px; }
+  .btn.primary { padding: 11px 14px; font-size: 15px; margin-top: 2px; border-radius: 12px; }
+  .note { font-size: 13.5px; color: var(--ink); border-left: 3px solid var(--bar); padding: 8px 12px; margin: 0; background: var(--accent-soft); border-radius: 0 10px 10px 0; }
+  .err[hidden] { display: none; }
+  .err { padding: 10px 12px; border-radius: 10px; background: var(--bad-soft); }
+  footer { display: flex; justify-content: center; padding: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="split">
+    <section class="story" aria-labelledby="headline">
+      <span class="brandline"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M7 8.5L18.5 6M7 8.5l5 11M18.5 6l-6.5 13.5" stroke="var(--line-strong)" stroke-width="1.6" fill="none" stroke-linecap="round"/><rect x="2.5" y="4" width="9" height="9" rx="2.5" fill="var(--c-asset)"/><circle cx="19" cy="6" r="3.6" fill="var(--c-field)"/><path d="M12.5 15.2l3.6 2.1v4.2l-3.6 2.1-3.6-2.1v-4.2z" fill="var(--c-concept)"/></svg><span id="appName">Knowledge Platform</span></span>
+      <h1 id="headline">Your databases, in plain words.</h1>
+      <p>Connect a database and the platform learns what every table and column means. Then ask a question and get back a short story, a chart and the SQL behind it.</p>
+      <svg class="viz" viewBox="0 0 470 236" role="img" aria-label="Example: the orders and customers tables are joined; the order_total column means Revenue, and the metric Revenue by region uses it with the region column">
+        <path class="ln" style="--i:2; stroke: var(--c-asset)" pathLength="1" d="M68 74V166"/>
+        <path class="ln" style="--i:3; stroke: var(--line-strong)" pathLength="1" d="M118 57L196 52"/>
+        <path class="ln" style="--i:4; stroke: var(--line-strong)" pathLength="1" d="M118 60L196 108"/>
+        <path class="ln" style="--i:5; stroke: var(--line-strong)" pathLength="1" d="M118 184L196 184"/>
+        <path class="ln" style="--i:7; stroke: var(--c-concept); stroke-dasharray: 1; " pathLength="1" d="M206 52H296"/>
+        <path class="ln" style="--i:9; stroke: var(--c-metric)" pathLength="1" d="M318 64L392 128"/>
+        <path class="ln" style="--i:10; stroke: var(--c-metric)" pathLength="1" d="M206 184L388 146"/>
+        <g class="nd" style="--i:0"><rect x="18" y="40" width="100" height="34" rx="10" fill="var(--c-asset-soft)" stroke="var(--c-asset)" stroke-width="1.5"/><text class="id on-asset" x="68" y="61" text-anchor="middle">orders</text></g>
+        <g class="nd" style="--i:1"><rect x="18" y="166" width="100" height="34" rx="10" fill="var(--c-asset-soft)" stroke="var(--c-asset)" stroke-width="1.5"/><text class="id on-asset" x="68" y="187" text-anchor="middle">customers</text></g>
+        <g class="nd" style="--i:2"><text class="id" x="78" y="124">customer_id</text></g>
+        <g class="nd" style="--i:4"><circle cx="201" cy="52" r="6" fill="var(--c-field)"/><text class="id" x="201" y="36" text-anchor="middle">order_total</text></g>
+        <g class="nd" style="--i:5"><circle cx="201" cy="108" r="6" fill="var(--c-field)"/><text class="id" x="201" y="128" text-anchor="middle">placed_on</text></g>
+        <g class="nd" style="--i:6"><circle cx="201" cy="184" r="6" fill="var(--c-field)"/><text class="id" x="201" y="168" text-anchor="middle">region</text></g>
+        <g class="nd" style="--i:8"><path d="M310 38l12.5 7.2v14.4L310 66.8l-12.5-7.2V45.2z" fill="var(--c-concept)"/><text x="330" y="44">Revenue</text><text class="id" x="330" y="60">a meaning</text></g>
+        <g class="nd" style="--i:11"><rect x="389" y="124" width="26" height="26" rx="7" fill="var(--c-metric)" transform="rotate(45 402 137)"/><text x="402" y="178" text-anchor="middle">Revenue by region</text><text class="id" x="402" y="194" text-anchor="middle">a metric</text></g>
+      </svg>
+      <div class="legend" aria-hidden="true"><span><i class="dot asset"></i>table</span><span><i class="dot field"></i>column</span><span><i class="dot concept"></i>meaning</span><span><i class="dot metric"></i>metric</span></div>
+    </section>
+    <div class="box">
+    <div><h2 id="formTitle">Sign in</h2></div>
+    <p class="sub" id="formSub">Welcome back. Your workspaces are where you left them.</p>
+    <div class="card">
+      <div class="ktabs" role="tablist" aria-label="Sign in or create an account">
+        <button type="button" role="tab" id="tab-login" aria-selected="true" aria-controls="form-login">Sign in</button>
+        <button type="button" role="tab" id="tab-signup" aria-selected="false" aria-controls="form-signup" hidden>Create account</button>
+      </div>
+      <p class="note" id="firstNote" hidden>No accounts yet. The first account becomes the administrator.</p>
+      <p class="note" id="closedNote" hidden>Account creation is closed on this server. Ask an administrator for an account.</p>
+      <p class="err" id="error" role="alert" hidden></p>
+      <form id="form-login" role="tabpanel" aria-labelledby="tab-login" novalidate>
+        <label class="f"><span>Email</span><input id="li-email" type="email" name="email" autocomplete="email" required autofocus></label>
+        <label class="f"><span>Password</span><input id="li-password" type="password" name="password" autocomplete="current-password" required></label>
+        <button class="btn primary" id="li-submit" type="submit">Sign in</button>
+      </form>
+      <form id="form-signup" role="tabpanel" aria-labelledby="tab-signup" novalidate hidden>
+        <label class="f"><span>Name</span><input id="su-name" type="text" name="name" autocomplete="name" required maxlength="200"></label>
+        <label class="f"><span>Email</span><input id="su-email" type="email" name="email" autocomplete="email" required></label>
+        <label class="f"><span>Password <span class="hint">at least 8 characters</span></span><input id="su-password" type="password" name="password" autocomplete="new-password" required minlength="8"></label>
+        <button class="btn primary" id="su-submit" type="submit">Create account</button>
+      </form>
+    </div>
+    </div>
+  </div>
+</main>
+<footer><button class="kp-icon" id="kp-theme" type="button"></button></footer>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const { api, toast } = KP;
+  KP.theme.apply(KP.theme.name()); $('kp-theme').addEventListener('click', KP.theme.cycle);
+
+  // where to go afterwards: only a same-origin path (never an absolute URL someone pasted into the link)
+  const rawNext = new URLSearchParams(location.search).get('next') || '';
+  const next = /^\/(?!\/)/.test(rawNext) && !/^\/login/.test(rawNext) ? rawNext : '/';
+  const error = $('error');
+  function showError(msg) { error.textContent = msg; error.hidden = !msg; }
+  function show(tab) {
+    const login = tab === 'login';
+    $('tab-login').setAttribute('aria-selected', String(login)); $('tab-signup').setAttribute('aria-selected', String(!login));
+    $('form-login').hidden = !login; $('form-signup').hidden = login; showError('');
+    $('formTitle').textContent = login ? 'Sign in' : 'Create your account';
+    $('formSub').textContent = login ? 'Welcome back. Your workspaces are where you left them.' : 'Name, email and a password. Nothing else to set up.';
+    (login ? $('li-email') : $('su-name')).focus();
+  }
+  $('tab-login').addEventListener('click', () => show('login'));
+  $('tab-signup').addEventListener('click', () => show('signup'));
+  document.querySelector('.ktabs').addEventListener('keydown', ev => {
+    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+    ev.preventDefault(); show($('tab-login').getAttribute('aria-selected') === 'true' && !$('tab-signup').hidden ? 'signup' : 'login');
+  });
+
+  const FRIENDLY = { 401: 'Wrong email or password.', 429: 'Too many attempts. Wait a minute and try again.', 409: 'An account with this email already exists. Sign in instead.',
+    403: 'Account creation is closed on this server.', 0: 'Could not reach the server. Check your connection and try again.' };
+  function explain(e) {
+    const base = FRIENDLY[e.status];
+    if (!base) return e.message || 'Something went wrong.';
+    // the server's own words add detail (e.g. "account disabled") when they are not the generic status text
+    return e.message && !/^\d{3} /.test(e.message) && e.message !== base && e.status !== 401 ? `${base} (${e.message})` : base;
+  }
+  async function submit(btn, path, body) {
+    showError(''); btn.disabled = true; btn.setAttribute('aria-busy', 'true');
+    try { await api(path, { method: 'POST', body, noRedirect: true }); location.replace(next); }
+    catch (e) { showError(explain(e)); btn.disabled = false; btn.removeAttribute('aria-busy'); }
+  }
+  $('form-login').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const email = $('li-email').value.trim(), password = $('li-password').value;
+    if (!email || !password) { showError('Enter your email and password.'); return; }
+    submit($('li-submit'), '/auth/login', { email, password });
+  });
+  $('form-signup').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const name = $('su-name').value.trim(), email = $('su-email').value.trim(), password = $('su-password').value;
+    if (!name || !email) { showError('Enter your name and email.'); return; }
+    if (password.length < 8) { showError('Choose a password of at least 8 characters.'); return; }
+    submit($('su-submit'), '/auth/signup', { email, name, password });
+  });
+
+  api('/auth/config').then(c => {
+    if (c.app_name) { $('appName').textContent = c.app_name; document.title = 'Sign in · ' + c.app_name; }
+    const open = c.signup_open !== false;
+    $('tab-signup').hidden = !open; $('closedNote').hidden = open;
+    if (open && c.has_users === false) { $('firstNote').hidden = false; show('signup'); }
+  }).catch(e => toast('Could not load the sign-in settings: ' + e.message, 'error'));
+  // already signed in? straight through
+  api('/auth/me', { noRedirect: true }).then(() => location.replace(next)).catch(() => {});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,148 @@
+# Safety rules a recommendation agent must check before proposing a product or dose.
+# Subjects are concept ids from ontology.yaml (NutrientReference attributes); limits have exactly one subject.
+# Upper limits are the NIH tolerable upper intake levels (UL) for adults aged 19 and over, from the NIH Office of
+# Dietary Supplements health professional fact sheets. They are per day, across all supplements combined.
+rules:
+  - id: vitamin_a_upper_limit
+    kind: limit
+    subjects: [NutrientReference.vitamin_a]
+    max: 3000
+    unit: mcg/day
+    population: adults
+    severity: high
+    message: "Preformed vitamin A above 3000 mcg RAE/day risks toxicity (liver damage, headaches, bone loss); provitamin A carotenoids do not count towards this limit."
+    source: "NIH Office of Dietary Supplements"
+    url: https://ods.od.nih.gov/factsheets/VitaminA-HealthProfessional/
+
+  - id: vitamin_d_upper_limit
+    kind: limit
+    subjects: [NutrientReference.vitamin_d]
+    max: 100
+    unit: mcg/day
+    population: adults
+    severity: high
+    message: "Vitamin D above 100 mcg (4000 IU)/day can raise blood calcium and cause nausea, kidney stones and heart rhythm problems."
+    source: "NIH Office of Dietary Supplements"
+    url: https://ods.od.nih.gov/factsheets/VitaminD-HealthProfessional/
+
+  - id: iron_upper_limit
+    kind: limit
+    subjects: [NutrientReference.iron]
+    max: 45
+    unit: mg/day
+    population: adults
+    severity: high
+    message: "Iron above 45 mg/day causes gastrointestinal effects and, in people with haemochromatosis, iron overload."
+    source: "NIH Office of Dietary Supplements"
+    url: https://ods.od.nih.gov/factsheets/Iron-HealthProfessional/
+
+  - id: zinc_upper_limit
+    kind: limit
+    subjects: [NutrientReference.zinc]
+    max: 40
+    unit: mg/day
+    population: adults
+    severity: medium
+    message: "Zinc above 40 mg/day causes nausea and, over time, copper deficiency and reduced immunity."
+    source: "NIH Office of Dietary Supplements"
+    url: https://ods.od.nih.gov/factsheets/Zinc-HealthProfessional/
+
+  - id: magnesium_supplement_upper_limit
+    kind: limit
+    subjects: [NutrientReference.magnesium]
+    max: 350
+    unit: mg/day
+    population: adults
+    severity: medium
+    message: "Supplemental magnesium above 350 mg/day commonly causes diarrhoea and cramping; the limit applies to supplements only, not food."
+    source: "NIH Office of Dietary Supplements"
+    url: https://ods.od.nih.gov/factsheets/Magnesium-HealthProfessional/
+
+  - id: calcium_upper_limit
+    kind: limit
+    subjects: [NutrientReference.calcium]
+    max: 2500
+    unit: mg/day
+    population: adults 19 to 50 (2000 mg/day from age 51)
+    severity: medium
+    message: "Calcium above 2500 mg/day (2000 mg/day from age 51) raises the risk of kidney stones and hypercalcaemia."
+    source: "NIH Office of Dietary Supplements"
+    url: https://ods.od.nih.gov/factsheets/Calcium-HealthProfessional/
+
+  - id: selenium_upper_limit
+    kind: limit
+    subjects: [NutrientReference.selenium]
+    max: 400
+    unit: mcg/day
+    population: adults
+    severity: high
+    message: "Selenium above 400 mcg/day causes selenosis: hair and nail loss, nausea and nervous system effects."
+    source: "NIH Office of Dietary Supplements"
+    url: https://ods.od.nih.gov/factsheets/Selenium-HealthProfessional/
+
+  - id: vitamin_b6_upper_limit
+    kind: limit
+    subjects: [NutrientReference.vitamin_b6]
+    max: 100
+    unit: mg/day
+    population: adults
+    severity: high
+    message: "Vitamin B6 above 100 mg/day taken long term causes sensory neuropathy that may not fully reverse."
+    source: "NIH Office of Dietary Supplements"
+    url: https://ods.od.nih.gov/factsheets/VitaminB6-HealthProfessional/
+
+  - id: st_johns_wort_ssri_interaction
+    kind: interaction
+    subjects: [NutrientReference.st_johns_wort, NutrientReference.ssri_medication]
+    population: members whose assessment lists an SSRI
+    severity: critical
+    message: "St John's wort combined with an SSRI antidepressant can cause serotonin syndrome; do not recommend it to members taking SSRIs."
+    source: "NIH National Center for Complementary and Integrative Health"
+    url: https://www.nccih.nih.gov/health/st-johns-wort-and-depression-in-depth
+
+  - id: vitamin_k_blood_thinner_interaction
+    kind: interaction
+    subjects: [NutrientReference.vitamin_k, NutrientReference.blood_thinner]
+    population: members whose assessment lists a blood thinner
+    severity: critical
+    message: "Vitamin K counteracts warfarin and other vitamin K antagonists; a change in vitamin K intake can make anticoagulation unsafe. Refer to the prescriber before recommending."
+    source: "NIH Office of Dietary Supplements"
+    url: https://ods.od.nih.gov/factsheets/VitaminK-HealthProfessional/
+
+  - id: calcium_iron_absorption_interaction
+    kind: interaction
+    subjects: [NutrientReference.calcium, NutrientReference.iron]
+    population: members taking both
+    severity: low
+    message: "Calcium reduces the absorption of iron taken at the same time; advise taking the two at different times of day."
+    source: "NIH Office of Dietary Supplements"
+    url: https://ods.od.nih.gov/factsheets/Iron-HealthProfessional/
+
+  - id: zinc_copper_interaction
+    kind: interaction
+    subjects: [NutrientReference.zinc, NutrientReference.copper]
+    population: members on sustained zinc doses above 25 mg/day
+    severity: medium
+    message: "High zinc intake blocks copper absorption and can cause copper deficiency; pair sustained high zinc with copper or lower the zinc dose."
+    source: "NIH Office of Dietary Supplements"
+    url: https://ods.od.nih.gov/factsheets/Zinc-HealthProfessional/
+
+  - id: vitamin_a_pregnancy_contraindication
+    kind: contraindication
+    subjects: [NutrientReference.vitamin_a]
+    max: 3000
+    unit: mcg/day
+    population: pregnant or planning pregnancy
+    severity: critical
+    message: "High-dose preformed vitamin A in pregnancy is teratogenic; do not recommend retinol supplements above the UL to members whose assessment flags pregnancy, and prefer beta-carotene."
+    source: "NIH Office of Dietary Supplements"
+    url: https://ods.od.nih.gov/factsheets/VitaminA-HealthProfessional/
+
+  - id: iron_without_deficiency_contraindication
+    kind: contraindication
+    subjects: [NutrientReference.iron]
+    population: adults without a diagnosed iron deficiency, especially men and post-menopausal women
+    severity: medium
+    message: "Do not recommend iron supplements unless a deficiency has been diagnosed; unneeded iron accumulates and can harm the liver and heart in people with haemochromatosis."
+    source: "NIH Office of Dietary Supplements"
+    url: https://ods.od.nih.gov/factsheets/Iron-HealthProfessional/
